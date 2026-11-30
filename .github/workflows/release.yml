@@ -175,7 +175,7 @@ jobs:
         run: |
           set -eux
           cd artifacts
-          sha256sum * > SHA256SUMS
+          sha256sum -- * > SHA256SUMS
           flags=
           case "$TAG" in *-*) flags=--prerelease ;; esac
           notes=$(mktemp)
