@@ -1,3 +1,4 @@
+using Artillery.Core.Ai;
 using Artillery.Core.Combat;
 using Artillery.Core.Items;
 using Artillery.Core.Match;
@@ -181,6 +182,57 @@ public class BigMapTests
         TankPlacement.Place(s);
         AssertSpawn(s);
         Assert.All(s.AllTanks, t => Assert.True(t.X is >= 80 and < 90 && t.Y is >= 80 and < 90, $"{t.X},{t.Y}"));
+    }
+
+    [Theory, InlineData(1u), InlineData(2u), InlineData(3u), InlineData(4u), InlineData(5u)]
+    public void DolphinHitsAcrossHugeMapInWind(uint seed)
+    {
+        var s = Flat(150, (10, 10), (130, 120));
+        s.Settings.AirResistance = true; s.Settings.Wind = true; s.WindStrength = 10; s.WindBearing = 45;
+        s.Rng.Seed = seed; s[1].Type = PlayerType.Dolphin;
+        var shot = AiPlayer.ChooseShot(s, 1);
+        var r = Ballistics.Fly(s, 1, shot.Weapon, shot.Casing, Ballistics.LaunchPoint(s, s[1]),
+            Ballistics.LaunchVelocity(s[1], shot.Power, shot.Bearing, shot.Elevation), false);
+        double miss = Math.Sqrt(Math.Pow(r.Impact.X - 130, 2) + Math.Pow(r.Impact.Y - 120, 2));
+        Assert.True(miss <= 8, $"missed by {miss:0.0} cells at {r.Impact.X:0},{r.Impact.Y:0}");
+    }
+
+    [Theory]
+    [InlineData(Biome.Hills, 100, 2), InlineData(Biome.Archipelago, 150, 8), InlineData(Biome.City, 150, 0)]
+    public void BigMapSoak(Biome biome, int size, int water)
+    {
+        var settings = new MatchSettings
+        {
+            Seed = 11, Rounds = 2, MaxShots = 25, StartCash = 10000, AirResistance = true, Wind = true,
+            Generated = GeneratedMap.Default(biome, size) with { Water = water },
+            Players = new()
+            {
+                new("A", PlayerType.Goldfish), new("B", PlayerType.Owl),
+                new("C", PlayerType.Fox), new("D", PlayerType.Dolphin),
+            },
+        };
+        var engine = new MatchEngine(settings) { AiDecide = AiPlayer.ChooseShot };
+        engine.StartMatch();
+        var s = engine.State;
+        var damaged = new HashSet<int>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int guard = 0; s.Phase != MatchPhase.MatchOver && guard < 2000; guard++)
+        {
+            var events = new List<GameEvent>();
+            if (s.Phase == MatchPhase.Shopping) engine.StartRound();
+            else if (s.Phase == MatchPhase.RoundOver) engine.BeginRoundSetup();
+            else
+            {
+                events.AddRange(engine.BeginTurn());
+                if (s.Phase == MatchPhase.Playing) events.AddRange(engine.PlayComputerTurn());
+            }
+            if (events.Any(e => e is TankDamagedEvent)) damaged.Add(s.Round);
+            foreach (var e in events.OfType<TankMovedEvent>().Where(e => e.Kind == MoveKind.Teleport && s.World.HasWater))
+                Assert.True(s.World.Height[(int)e.To.X, (int)e.To.Y] >= s.World.WaterLevel, $"teleported into water at {e.To.X},{e.To.Y}");
+        }
+        Assert.Equal(MatchPhase.MatchOver, s.Phase);
+        Assert.Equal(new[] { 1, 2 }, damaged.OrderBy(r => r));
+        Assert.True(clock.Elapsed.TotalSeconds < 60, $"took {clock.Elapsed.TotalSeconds:0} s");
     }
 
     [Fact]
