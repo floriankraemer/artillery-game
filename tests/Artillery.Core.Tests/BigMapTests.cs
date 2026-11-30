@@ -1,4 +1,7 @@
+using Artillery.Core.Combat;
+using Artillery.Core.Items;
 using Artillery.Core.Match;
+using Artillery.Core.Physics;
 using Artillery.Core.Util;
 using Artillery.Core.World;
 using Xunit;
@@ -8,6 +11,74 @@ namespace Artillery.Core.Tests;
 /// <summary>Maps larger than the classic 50x50 (terrain generator design).</summary>
 public class BigMapTests
 {
+    /// <summary>Flat world of side n (height 10 everywhere) with one tank per position.</summary>
+    internal static MatchState Flat(int n, params (double x, double y)[] tanks)
+    {
+        var s = new MatchState(new MatchSettings { Seed = 3 });
+        s.World.Resize(n);
+        s.World.Landscape = LandscapeCatalog.Get(1);
+        s.World.Height.Fill(10);
+        int i = 1;
+        foreach (var (x, y) in tanks)
+        {
+            var t = new Tank { Index = i, Name = "T" + i, X = x, Y = y, Z = 10.5, Hull = 100, Type = PlayerType.Human };
+            t.Weapons[(int)WeaponId.BasicShell] = Tank.Infinite;
+            s.Tanks.Add(t); i++;
+        }
+        return s;
+    }
+
+    private static MatchState Far() => Flat(150, (130, 130), (100, 100));
+    private static void Use(MatchState s, WeaponId id, double x, double y, (int, int)? click = null)
+        => Specials.Apply(s, 1, ItemCatalog.Get(id), new Vec3d(x, y, 10), click, new List<GameEvent>());
+
+    [Fact]
+    public void CraterWorksFarOut()
+    {
+        var s = Far();
+        Blast.Crater(s, new Vec3d(130, 120, 10), 5, new List<GameEvent>());
+        Assert.True(s.World.Height[130, 120] < 10);
+    }
+
+    [Fact]
+    public void NapalmBurnsFarOut()
+    {
+        var s = Far();
+        Use(s, WeaponId.Napalm, 130, 120);
+        Assert.Contains(from x in Enumerable.Range(125, 11) from y in Enumerable.Range(115, 11) select s.World.Effects[x, y], Effect.IsFire);
+    }
+
+    [Fact]
+    public void TeleportFarOutKeepsTankAlive()
+    {
+        var s = Far();
+        Use(s, WeaponId.Teleporter, 130, 60);
+        Assert.Equal(100, s[1].Hull);
+        Assert.InRange(s[1].X, 128, 132); Assert.InRange(s[1].Y, 58, 62);
+    }
+
+    [Fact]
+    public void AirStrikeHitsFarTarget()
+    {
+        var s = Far();
+        Use(s, WeaponId.AirStrike, 0, 0, (120, 120));
+        Assert.Contains(from x in Enumerable.Range(101, 49) from y in Enumerable.Range(101, 49) select s.World.Height[x, y], h => h < 10);
+    }
+
+    private static FlightResult Shot(MatchState s, double x, double y, double power)
+        => Ballistics.Fly(s, 1, WeaponId.BasicShell, CasingId.Impact, new Vec3d(x, y, 11), Ballistics.LaunchVelocity(s[1], power, 0, 45), false);
+
+    [Fact]
+    public void ShellFliesPast50()
+    {
+        var r = Shot(Far(), 60, 60, 40);
+        Assert.False(r.OffMap);
+        Assert.True(r.Impact.X > 70);
+    }
+
+    [Fact]
+    public void ClassicEdgeStillOffMap() => Assert.True(Shot(Flat(50, (30, 30), (10, 10)), 45, 25, 40).OffMap);
+
     [Theory, InlineData(50), InlineData(100), InlineData(150)]
     public void HeightmapStoresItsSize(int n)
     {

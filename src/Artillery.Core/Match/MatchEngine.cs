@@ -120,7 +120,7 @@ public sealed class MatchEngine
         }
         s.WindAge = -1; s.WindStrength = 0;
         TankPlacement.Place(s);
-        foreach (var t in s.AllTanks) t.Bearing = BearingTo(t.X, t.Y, 25, 25);
+        foreach (var t in s.AllTanks) t.Bearing = BearingTo(t.X, t.Y, s.World.Play / 2, s.World.Play / 2);
         s.TurnCounter = 1;
         s.OrderPos = 0;
         while (!s[s.Order[s.OrderPos]].Alive) s.OrderPos++;

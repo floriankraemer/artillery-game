@@ -38,6 +38,7 @@ public static class Ballistics
     {
         var w = s.World;
         var hm = w.Height;
+        int edge = w.Play - 1;                       // last cell inside the map
         double g = w.Gravity;
         bool air = (s.Settings.AirResistance || (w.Landscape?.ForceAir ?? false)) && weapon != WeaponId.Flamethrower;
         double airK = (w.AirResistance + 1) / 2;
@@ -212,10 +213,10 @@ public static class Ballistics
             }
 
             if (sds && !hit && z > 260) { orbit = true; break; }
-            if (gx < 1 || gx > 49 || gy < 1 || gy > 49) hit = true;
+            if (gx < 1 || gx > edge || gy < 1 || gy > edge) hit = true;
         } while (!hit && steps <= Balance.MaxFlightSteps);
 
-        bool off = orbit || Pas.Round(x) < 1 || Pas.Round(x) > 49 || Pas.Round(y) < 1 || Pas.Round(y) > 49;
+        bool off = orbit || Pas.Round(x) < 1 || Pas.Round(x) > edge || Pas.Round(y) < 1 || Pas.Round(y) > edge;
         return new FlightResult(new Vec3d(x, y, z), off, orbit, path, steps);
     }
 

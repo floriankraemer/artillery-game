@@ -19,7 +19,8 @@ public static class Specials
     public static void Apply(MatchState s, int shooter, WeaponDef w, Vec3d impact, (int x, int y)? clickTarget, List<GameEvent> ev)
     {
         int ix = Pas.Round(impact.X), iy = Pas.Round(impact.Y);
-        bool onMap = ix >= 1 && ix <= 49 && iy >= 1 && iy <= 49;
+        int edge = s.World.Play - 1;
+        bool onMap = ix >= 1 && ix <= edge && iy >= 1 && iy <= edge;
         switch (w.Effect)
         {
             case WeaponEffect.Teleport: Teleport(s, shooter, impact, ev); return;
@@ -60,7 +61,7 @@ public static class Specials
         {
             int r = s.Rng.Next(rMax);
             int x = ix + Pas.Round(r * Math.Cos(i)), y = iy + Pas.Round(r * Math.Sin(i));
-            if (!Blast.Inside(x, y)) continue;
+            if (!s.World.Height.Interior(x, y)) continue;
             byte v = fx[x, y];
             if (Effect.IsGoo(v)) fx[x, y] = 14;
             else if (v < 4) fx[x, y] = (byte)(top - r / 2);
@@ -76,7 +77,7 @@ public static class Specials
         ev.Add(new ExplosionEvent(at, 2, ExplosionKind.Goo));
         fx[ix, iy] = (byte)(11 + bonus);
         foreach (var (dx, dy) in Dirs4)
-            if (Blast.Inside(ix + dx, iy + dy)) fx[ix + dx, iy + dy] = (byte)(12 + bonus);
+            if (s.World.Height.Interior(ix + dx, iy + dy)) fx[ix + dx, iy + dy] = (byte)(12 + bonus);
         ev.Add(new TerrainChangedEvent());
     }
 
@@ -90,7 +91,7 @@ public static class Specials
         {
             int r = s.Rng.Next(rMax);
             int x = ix + Pas.Round(r * Math.Cos(i)), y = iy + Pas.Round(r * Math.Sin(i));
-            if (!Blast.Inside(x, y)) continue;
+            if (!s.World.Height.Interior(x, y)) continue;
             int val = baseVal - r;
             if (val > 3) val = 5;
             if (val > 0 && fx[x, y] < 20) fx[x, y] = (byte)val;
@@ -105,7 +106,7 @@ public static class Specials
         for (int x = ix - 8; x <= ix + 8; x++)
         for (int y = iy - 8; y <= iy + 8; y++)
         {
-            if (!Blast.Inside(x, y)) continue;
+            if (!s.World.Height.Interior(x, y)) continue;
             byte v = fx[x, y];
             if (Effect.IsFire(v)) { if (s.Rng.Next(20) != 2) fx[x, y] = 0; }
             else if (Effect.IsBurningGoo(v) || Effect.IsLava(v)) fx[x, y] = 0;
@@ -139,7 +140,7 @@ public static class Specials
         ev.Add(new ExplosionEvent(at, 5, ExplosionKind.Normal));
         for (int x = ix - 5; x <= ix + 5; x++)
         for (int y = iy - 5; y <= iy + 5; y++)
-            if (Blast.Inside(x, y) && s.Rng.Next(5) < 4) s.World.Effects[x, y] = 0;
+            if (s.World.Height.Interior(x, y) && s.Rng.Next(5) < 4) s.World.Effects[x, y] = 0;
         foreach (var t in s.AllTanks)
         {
             if (!t.Alive || Blast.Dist2D(t.X, t.Y, at.X, at.Y) >= 8) continue;
@@ -169,14 +170,14 @@ public static class Specials
             double reach = 1 + 0.75 * k;
             double ex = sx + dx * reach, ey = sy + dy * reach;
             int cx = Pas.Round(ex), cy = Pas.Round(ey);
-            if (Blast.Inside(cx, cy))
+            if (s.World.Height.Interior(cx, cy))
             {
                 int hc = Ground(s, cx, cy);
                 fx[cx, cy] = (byte)Math.Max((int)fx[cx, cy], 7 + s.Rng.Next(4));
                 foreach (var (ox, oy) in Dirs4)
                 {
                     int nx = cx + ox, ny = cy + oy;
-                    if (!Blast.Inside(nx, ny) || Math.Abs(Ground(s, nx, ny) - hc) > 5) continue;
+                    if (!s.World.Height.Interior(nx, ny) || Math.Abs(Ground(s, nx, ny) - hc) > 5) continue;
                     fx[nx, ny] = (byte)Math.Max((int)fx[nx, ny], 7 + s.Rng.Next(3));
                 }
             }
@@ -230,7 +231,7 @@ public static class Specials
             for (int step = 0; step < 400; step++)
             {
                 x += vx; y += vy; z += vz; vz -= 0.1;
-                if (x > 48 || x < 2 || y > 48 || y < 2) { off = true; break; }
+                if (x > s.World.Play - 2 || x < 2 || y > s.World.Play - 2 || y < 2) { off = true; break; }
                 if (z <= s.World.Height.HeightAt(x, y) + 0.5) break;
             }
             if (off)
@@ -240,7 +241,7 @@ public static class Specials
                 ev.Add(new TankMovedEvent(t.Index, from, new Vec3d(x, y, z), MoveKind.Knockback));
                 continue;
             }
-            t.X = Pas.Clamp(Pas.Round(x), 2, 48); t.Y = Pas.Clamp(Pas.Round(y), 2, 48);
+            t.X = Pas.Clamp(Pas.Round(x), 2, s.World.Play - 2); t.Y = Pas.Clamp(Pas.Round(y), 2, s.World.Play - 2);
             t.Z = Ground(s, (int)t.X, (int)t.Y) + 0.5;
             ev.Add(new TankMovedEvent(t.Index, from, t.Position, MoveKind.Knockback));
             Blast.Hurt(t, 50 + s.Rng.Next(50), ev);
@@ -259,15 +260,16 @@ public static class Specials
         int ix = Pas.Round(at.X), iy = Pas.Round(at.Y);
         t.TeleportedThisRound = true;
         ev.Add(new SoundEvent(SoundId.Teleport));
-        if (ix < 1 || ix > 49 || iy < 1 || iy > 49)
+        int edge = s.World.Play - 1;
+        if (ix < 1 || ix > edge || iy < 1 || iy > edge)
         {
             t.Hull = Tank.HullOffMap; t.Shield = 0;
             Blast.AddScore(s, shooter, -Balance.TeleportOffMapPenalty, "teleport off map", ev);
             return;
         }
         var from = t.Position;
-        t.X = Pas.Clamp(ix + s.Rng.Next(3) - s.Rng.Next(3), 4, 45);
-        t.Y = Pas.Clamp(iy + s.Rng.Next(3) - s.Rng.Next(3), 4, 45);
+        t.X = Pas.Clamp(ix + s.Rng.Next(3) - s.Rng.Next(3), 4, s.World.Play - 5);
+        t.Y = Pas.Clamp(iy + s.Rng.Next(3) - s.Rng.Next(3), 4, s.World.Play - 5);
         t.Shield = Pas.Trunc(t.Shield * 0.9);
         t.Z = Ground(s, (int)t.X, (int)t.Y) + 0.5;
         ev.Add(new TankMovedEvent(shooter, from, t.Position, MoveKind.Teleport));
@@ -295,12 +297,12 @@ public static class Specials
                 heading += (s.Rng.Next(3) - 1) * 0.4;
                 px += Math.Cos(heading) * 0.25; py += Math.Sin(heading) * 0.25;
                 int cx = Pas.Round(px), cy = Pas.Round(py);
-                if (!Blast.Inside(cx, cy)) break;
+                if (!s.World.Height.Interior(cx, cy)) break;
                 if (!seen.Add((cx, cy))) continue;
                 int depth = Math.Max(2, Pas.Round(cap * (1 - j / 250.0)));
                 h[cx, cy] -= depth;
                 foreach (var (ox, oy) in Dirs4)
-                    if (Blast.Inside(cx + ox, cy + oy)) h[cx + ox, cy + oy] -= depth / 2;
+                    if (s.World.Height.Interior(cx + ox, cy + oy)) h[cx + ox, cy + oy] -= depth / 2;
                 minX = Math.Min(minX, cx); maxX = Math.Max(maxX, cx); minY = Math.Min(minY, cy); maxY = Math.Max(maxY, cy);
             }
         }
@@ -320,7 +322,7 @@ public static class Specials
         for (int j = -7; j <= 7; j++)
         {
             int x = ix + i, y = iy + j;
-            if (!Blast.Inside(x, y)) continue;
+            if (!s.World.Height.Interior(x, y)) continue;
             int n = Pas.Clamp(Pas.Round(28 - 4.5 * Math.Sqrt(i * i + j * j)), 4, 14);
             int T = h0 + 2 * n;
             if (h[x, y] < T) h[x, y] = (2 * h[x, y] + T + s.Rng.Next(3) - s.Rng.Next(3)) / 3;
@@ -336,7 +338,7 @@ public static class Specials
         int min = int.MaxValue;
         for (int i = 0; i < 400; i++)
         {
-            int x = Pas.Clamp(ix + s.Rng.Next(9) - 4, 3, 47), y = Pas.Clamp(iy + s.Rng.Next(9) - 4, 3, 47);
+            int x = Pas.Clamp(ix + s.Rng.Next(9) - 4, 3, h.Play - 3), y = Pas.Clamp(iy + s.Rng.Next(9) - 4, 3, h.Play - 3);
             min = Math.Min(min, h[x, y]);
         }
         min = Math.Max(min, 0);
@@ -344,7 +346,7 @@ public static class Specials
         {
             int axis = s.Rng.Next(2), along = s.Rng.Next(15) - 7, across = s.Rng.Next(2);
             int x = axis == 0 ? ix + along : ix + across, y = axis == 0 ? iy + across : iy + along;
-            if (Blast.Inside(x, y) && h[x, y] < min + 25) h[x, y] = min + 25;
+            if (s.World.Height.Interior(x, y) && h[x, y] < min + 25) h[x, y] = min + 25;
         }
         ev.Add(new ExplosionEvent(at, 8, ExplosionKind.Dirt));
         ev.Add(new TerrainChangedEvent());
@@ -357,14 +359,14 @@ public static class Specials
         int min = int.MaxValue;
         for (int i = 0; i < 1000; i++)
         {
-            int x = Pas.Clamp(ix + s.Rng.Next(15) - 7, 2, 49), y = Pas.Clamp(iy + s.Rng.Next(15) - 7, 2, 49);
+            int x = Pas.Clamp(ix + s.Rng.Next(15) - 7, 2, h.Play - 1), y = Pas.Clamp(iy + s.Rng.Next(15) - 7, 2, h.Play - 1);
             min = Math.Min(min, h[x, y]);
         }
         for (int i = 0; i < 3500; i++)
         {
             int a = s.Rng.Next(27) - 13, b = s.Rng.Next(27) - 13;
             int x = ix + a, y = iy + b;
-            if (!Blast.Inside(x, y)) continue;
+            if (!s.World.Height.Interior(x, y)) continue;
             double d = Math.Sqrt(a * a + b * b);
             int hh = d < 0.5 ? 55 : Math.Min(Pas.Round(1.7 / d * 110) - 20, 55);
             int target = min + hh + s.Rng.Next(4);
@@ -373,11 +375,11 @@ public static class Specials
         for (int i = 0; i < 1800; i++)
         {
             int a = s.Rng.Next(7) - 3, b = s.Rng.Next(7) - 3;
-            if (a * a + b * b >= 9 || !Blast.Inside(ix + a, iy + b)) continue;
+            if (a * a + b * b >= 9 || !s.World.Height.Interior(ix + a, iy + b)) continue;
             h[ix + a, iy + b] = min + 42;
         }
         s.World.Effects[ix, iy] = 22;
-        if (Blast.Inside(ix + 1, iy + 1)) s.World.Effects[ix + 1, iy + 1] = 22;
+        if (s.World.Height.Interior(ix + 1, iy + 1)) s.World.Effects[ix + 1, iy + 1] = 22;
         ev.Add(new ExplosionEvent(at, 8, ExplosionKind.Dirt));
         ev.Add(new SoundEvent(SoundId.Rumble));
         ev.Add(new TerrainChangedEvent());
@@ -386,7 +388,7 @@ public static class Specials
     // ---- targeted -------------------------------------------------------------------------------------
 
     private static (int x, int y) JitterTarget(MatchState s, (int x, int y) t)
-        => (Pas.Clamp(t.x + s.Rng.Next(3) - 1, 1, 49), Pas.Clamp(t.y + s.Rng.Next(3) - 1, 1, 49));
+        => (Pas.Clamp(t.x + s.Rng.Next(3) - 1, 1, s.World.Play - 1), Pas.Clamp(t.y + s.Rng.Next(3) - 1, 1, s.World.Play - 1));
 
     private static int Sign(MatchState s) => s.Rng.Next(2) == 0 ? -1 : 1;
 
@@ -410,7 +412,7 @@ public static class Specials
         bombs[4] = (s.Rng.Next(5) + 5, 3 * Sign(s), 5);
         foreach (var (row, col, r) in bombs)
         {
-            int x = Pas.Clamp(tx + row, 2, 49), y = Pas.Clamp(ty + col, 2, 49);
+            int x = Pas.Clamp(tx + row, 2, s.World.Play - 1), y = Pas.Clamp(ty + col, 2, s.World.Play - 1);
             var p = new Vec3d(x, y, Ground(s, x, y));
             Blast.Crater(s, p, r, ev);
             Blast.StandardBlast(s, shooter, basic, p, r, ev);

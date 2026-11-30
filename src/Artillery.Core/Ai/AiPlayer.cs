@@ -46,7 +46,7 @@ public static class AiPlayer
             tele = false;
             for (int tries = 0; tries < 30 && !tele; tries++)
             {
-                int dx = rng.Next(46) + 2, dy = rng.Next(46) + 2;
+                int dx = rng.Next(s.World.Play - 4) + 2, dy = rng.Next(s.World.Play - 4) + 2;
                 var fx = s.World.Effects;
                 if (s.World.Height[dx, dy] > s.World.WaterLevel + 10 && fx[dx, dy] == 0 && fx[dx + 2, dy + 2] == 0
                     && fx[dx - 7, dy - 3] == 0 && fx[dx + 6, dy - 9] == 0 && NearestTank(s, dx, dy, -1) > 15)
