@@ -26,6 +26,14 @@ Game flags (after `--`):
 - `--shot=ABS.png [--after=N] [--view=iso|side|plan] [--seed=N] [--info]`: save a battle screenshot and quit.
 - `--map=Biome,size,relief,roughness,water,features,vegetation` (e.g. `Hills,150,5,4,2,3,5`): use a generated map with `--shot`, `--autoplay` or `--mphost`.
 
+## Releases
+Push a `vMAJOR.MINOR.PATCH[-pre]` tag (`git tag v0.1.0 && git push origin v0.1.0`). The `Release` workflow tests, exports
+and smoke-tests on Windows x86_64, Linux x86_64 and macOS arm64, then creates a **draft** GitHub release with the packages
+and `SHA256SUMS`; publish it by hand. Running the workflow manually builds the packages without releasing them.
+
+The macOS app is only ad-hoc signed: after copying it to Applications run `xattr -cr /Applications/Artillery3D.app`.
+A local build uses `tools/build-release.ps1 [-Platform windows|linux|macos]` and `tools/smoke-export.ps1 -Executable <path>`.
+
 ## Controls (battle)
 | Key | Action |
 |---|---|

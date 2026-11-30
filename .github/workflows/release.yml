@@ -1,0 +1,198 @@
+name: Release
+
+# A strict-semver `vX.Y.Z[-pre]` tag builds Windows, Linux and macOS and cuts a
+# GitHub release as a DRAFT, so the notes can be edited before publishing.
+# `workflow_dispatch` builds every package without publishing, for dry runs.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_RELEASE: https://github.com/godotengine/godot-builds/releases/download/4.7-stable
+
+jobs:
+  meta:
+    name: Release identity
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.id.outputs.version }}
+    steps:
+      - name: Validate tag
+        id: id
+        run: |
+          set -eu
+          version=0.0.0-dev
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+            if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eq "$semver"; then
+              echo "::error::tag $GITHUB_REF_NAME is not strict semver (vMAJOR.MINOR.PATCH[-prerelease])"
+              exit 1
+            fi
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # Native runners, so every build is tested and smoke-tested on its own OS.
+  # Any failing leg blocks the release.
+  build:
+    name: Build ${{ matrix.platform }} ${{ matrix.arch }}
+    needs: meta
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            arch: x86_64
+            runner: windows-latest
+            editor: Godot_v4.7-stable_mono_win64.zip
+            godot: Godot_v4.7-stable_mono_win64/Godot_v4.7-stable_mono_win64_console.exe
+            template: windows_release_x86_64.exe
+            executable: Artillery3D.exe
+          - platform: linux
+            arch: x86_64
+            runner: ubuntu-latest
+            editor: Godot_v4.7-stable_mono_linux_x86_64.zip
+            godot: Godot_v4.7-stable_mono_linux_x86_64/Godot_v4.7-stable_mono_linux.x86_64
+            template: linux_release.x86_64
+            executable: Artillery3D.x86_64
+          # macos-latest is Apple silicon.
+          - platform: macos
+            arch: arm64
+            runner: macos-latest
+            editor: Godot_v4.7-stable_mono_macos.universal.zip
+            godot: Godot_mono.app/Contents/MacOS/Godot
+            template: macos.zip
+            executable: Artillery3D.app/Contents/MacOS/Artillery3D
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      NAME: Artillery3D-v${{ needs.meta.outputs.version }}-${{ matrix.platform }}-${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # 8.0 runs the tests, 9.0 reads the .slnx solution.
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      # Pinned by SHA-512 (tools/godot-4.7.sha512): a changed download fails loudly.
+      - name: Install Godot and export template
+        env:
+          EDITOR_ZIP: ${{ matrix.editor }}
+          GODOT_BIN: ${{ matrix.godot }}
+          TEMPLATE: ${{ matrix.template }}
+        run: |
+          set -euo pipefail
+          sums="$PWD/tools/godot-4.7.sha512"
+          tpz=Godot_v4.7-stable_mono_export_templates.tpz
+          # Git Bash on Windows has no shasum on PATH, macOS may lack sha512sum.
+          if command -v sha512sum >/dev/null; then check=sha512sum; else check="shasum -a 512"; fi
+          mkdir -p "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
+          for file in "$EDITOR_ZIP" "$tpz"; do
+            curl -fsSL --retry 3 -O "$GODOT_RELEASE/$file"
+            grep -F "  $file" "$sums" | tr -d '\r' | $check -c -
+          done
+          unzip -q "$EDITOR_ZIP"
+          case "$RUNNER_OS" in
+            Windows) root="$(cygpath -u "$APPDATA")/Godot/export_templates" ;;
+            macOS)   root="$HOME/Library/Application Support/Godot/export_templates" ;;
+            *)       root="$HOME/.local/share/godot/export_templates" ;;
+          esac
+          mkdir -p "$root/4.7.stable.mono"
+          unzip -q -j "$tpz" "templates/$TEMPLATE" templates/version.txt -d "$root/4.7.stable.mono"
+          godot="$PWD/$GODOT_BIN"
+          if [ "$RUNNER_OS" = Windows ]; then godot="$(cygpath -w "$godot")"; fi
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          rm "$EDITOR_ZIP" "$tpz"
+
+      - name: Test and export
+        shell: pwsh
+        run: ./tools/build-release.ps1 -Platform ${{ matrix.platform }} -Version $env:VERSION
+
+      - name: Smoke test
+        shell: pwsh
+        run: ./tools/smoke-export.ps1 -Executable artifacts/${{ matrix.executable }}
+
+      - name: Package zip
+        if: matrix.platform == 'windows'
+        run: |
+          set -eux
+          mkdir -p "$NAME" dist
+          cp -R artifacts/. LICENSE "$NAME/"
+          7z a "dist/$NAME.zip" "$NAME"
+
+      - name: Package tarball
+        if: matrix.platform == 'linux'
+        run: |
+          set -eux
+          mkdir -p "$NAME" dist
+          cp -R artifacts/. LICENSE "$NAME/"
+          tar czf "dist/$NAME.tar.gz" "$NAME"
+
+      - name: Package dmg
+        if: matrix.platform == 'macos'
+        run: |
+          set -eux
+          stage="$(mktemp -d)"
+          mkdir -p dist
+          ditto artifacts/Artillery3D.app "$stage/Artillery3D.app"
+          cp LICENSE "$stage/"
+          ln -s /Applications "$stage/Applications"
+          # hdiutil fails now and then with "Resource busy" on hosted runners.
+          for try in 1 2 3 4 5; do
+            hdiutil create -volname Artillery3D -srcfolder "$stage" -ov -format UDZO "dist/$NAME.dmg" && break
+            [ "$try" = 5 ] && exit 1
+            sleep $((try * 5))
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Draft release
+    needs: [meta, build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create draft release
+        run: |
+          set -eux
+          cd artifacts
+          sha256sum -- * > SHA256SUMS
+          flags=
+          case "$TAG" in *-*) flags=--prerelease ;; esac
+          notes=$(mktemp)
+          printf '%s\n%s\n%s\n' \
+            "The macOS build (Apple silicon only) is not notarized, so Gatekeeper will refuse to open it." \
+            "After copying it to Applications, run \`xattr -cr /Applications/Artillery3D.app\`." \
+            "Online play needs the same version on every machine." \
+            > "$notes"
+          gh release create "$TAG" --verify-tag --draft $flags \
+            --title "$TAG" \
+            --generate-notes \
+            --notes-file "$notes" \
+            ./*
