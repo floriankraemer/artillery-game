@@ -138,7 +138,8 @@ public static class AiPlayer
         power = Math.Clamp(power, 0, 100);
         int bearingOut = ((Pas.Round(bearing) % 360) + 360) % 360;
 
-        var weapon = ChooseWeapon(s, me, tgt, Pas.Round(dist / k0), k, type, tele, ref power);
+        // real cells, also on big maps: the thresholds guard weapon reaches and radii, which do not scale
+        var weapon = ChooseWeapon(s, me, tgt, dist, k, type, tele, ref power);
         return new ShotInput(weapon, CasingId.Impact, power, bearingOut, elevation, tele ? (tdx, tdy) : null);
     }
 

@@ -165,7 +165,7 @@ public static class Ballistics
             {
                 if (t.Index == shooter || !t.Alive || !t.Has(UtilityId.GravityShield)) continue;
                 double d = Dist(t, x, y);
-                if (Pas.Round(d) < 5) vz *= 1 - (d + 5) / 250;
+                if (Pas.Round(d) < 5) vz *= reach > 1 ? Math.Pow(1 - (d + 5) / 250, reach) : 1 - (d + 5) / 250;   // big maps: fewer, stronger steps
             }
 
             if (casing == CasingId.Cruise)

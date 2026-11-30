@@ -235,6 +235,37 @@ public class BigMapTests
         Assert.True(clock.Elapsed.TotalSeconds < 60, $"took {clock.Elapsed.TotalSeconds:0} s");
     }
 
+    [Theory, InlineData(12), InlineData(18)]
+    public void AiDoesNotFlameOutOfReach(int cells)
+    {
+        for (uint seed = 1; seed <= 30; seed++)
+        {
+            var s = Flat(150, (60, 60), (60 + cells, 60));
+            s.Rng.Seed = seed; s[1].Type = PlayerType.Dolphin;
+            s[1].Weapons[(int)WeaponId.Flamethrower] = 5;
+            s[1].Ai.Target = s[1].Ai.LastTarget = 2; s[1].Ai.ShotsAtTarget = 5;   // first shots are always plain shells
+            Assert.NotEqual(WeaponId.Flamethrower, AiPlayer.ChooseShot(s, 1).Weapon);
+        }
+    }
+
+    /// <summary>How far (cells) a gravity shield at the unshielded impact point (the owner being shot at) moves the impact.</summary>
+    private static double ShieldShift(int n)
+    {
+        double range = Shot(Flat(n, (5, 25), (5, 45)), 5, 25, 45).Impact.X - 5;
+        var s = Flat(n, (5, 25), (5 + range, 27));
+        var plain = Shot(s, 5, 25, 45).Impact;
+        s[2].Utilities[(int)UtilityId.GravityShield] = 1;
+        var damped = Shot(s, 5, 25, 45).Impact;
+        return Math.Abs(plain.X - damped.X);
+    }
+
+    [Theory, InlineData(100), InlineData(150)]
+    public void GravityShieldStillDeflectsOnBigMap(int n)
+    {
+        double classic = ShieldShift(50), big = ShieldShift(n);
+        Assert.True(big >= classic * 0.75, $"shift {big:0.00} cells, classic {classic:0.00}");
+    }
+
     [Fact]
     public void ClassicEdgeStillOffMap() => Assert.True(Shot(Flat(50, (30, 30), (10, 10)), 45, 25, 40).OffMap);
 
