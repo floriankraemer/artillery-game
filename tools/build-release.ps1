@@ -78,6 +78,25 @@ function Get-TemplateRoot {
     return Join-Path $HOME ".local/share/godot/export_templates"
 }
 
+# The official macOS template only ships a universal binary, and Godot looks for one named after the
+# preset's architecture. Cut the arm64 slice out of it, so no Intel code gets shipped.
+function New-Arm64Template([string] $universalZip) {
+    $work = Join-Path ([IO.Path]::GetTempPath()) "artillery3d-template"
+    if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+    New-Item -ItemType Directory $work | Out-Null
+    $zip = Join-Path $work "macos.zip"
+    Copy-Item -LiteralPath $universalZip $zip
+    $bin = "macos_template.app/Contents/MacOS/godot_macos_release"
+    unzip -q $zip "$bin.universal" -d $work
+    if ($LASTEXITCODE -ne 0) { throw "no universal binary in $universalZip" }
+    lipo (Join-Path $work "$bin.universal") -thin arm64 -output (Join-Path $work "$bin.arm64")
+    if ($LASTEXITCODE -ne 0) { throw "lipo failed" }
+    Push-Location $work
+    try { zip -q $zip "$bin.arm64" } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw "could not add the arm64 binary to the template" }
+    return $zip
+}
+
 function Get-PresetOptions {
     switch ($Platform) {
         "windows" { return @"
@@ -143,6 +162,9 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE -ne 0) { throw "tests failed" }
 }
 
+$customTemplate = ""
+if ($Platform -eq "macos") { $customTemplate = New-Arm64Template (Join-Path $tplDir.FullName $Template) }
+
 Step "Writing export preset"
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 New-Item -ItemType Directory $Out -Force | Out-Null
@@ -169,7 +191,7 @@ script_export_mode=2
 [preset.0.options]
 
 custom_template/debug=""
-custom_template/release=""
+custom_template/release="$customTemplate"
 binary_format/architecture="$Arch"
 $(Get-PresetOptions)
 dotnet/include_scripts_content=false
@@ -209,6 +231,11 @@ Step "Verifying"
 $files = Get-ChildItem $Out -Recurse -File
 Ok "$ExeName ($([math]::Round((Get-Item $ExePath).Length / 1MB, 1)) MB)"
 if ($Platform -eq "macos") {
+    $archs = (lipo -archs $ExePath) -join " "
+    if ($archs.Trim() -ne "arm64") { throw "expected an arm64-only executable, got: $archs" }
+    # The kernel kills the app at launch with Godot's built-in signature, so sign again with Apple's tool.
+    codesign --force --deep --sign - (Join-Path $Out "Artillery3D.app")
+    if ($LASTEXITCODE -ne 0) { throw "ad-hoc signing failed" }
     codesign --verify --deep --strict --verbose=2 (Join-Path $Out "Artillery3D.app")
     if ($LASTEXITCODE -ne 0) { throw "app signature is invalid" }
 } else {
