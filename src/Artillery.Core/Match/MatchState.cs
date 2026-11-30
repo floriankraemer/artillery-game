@@ -7,8 +7,8 @@ namespace Artillery.Core.Match;
 public sealed class WorldState
 {
     public Heightmap Height { get; private set; } = new();
-    public CellMap Effects { get; private set; } = new();
-    public CellMap Props { get; private set; } = new();
+    public CellMap Effects { get; internal set; } = new();
+    public CellMap Props { get; internal set; } = new();
     /// <summary>Playable side length N (terrain generator design, "Map size").</summary>
     public int Play => Height.Play;
     /// <summary>Range factor k = N / 50.</summary>

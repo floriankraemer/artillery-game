@@ -33,5 +33,6 @@ public sealed record LandscapeDef
     public bool TankDrift { get; init; }                  // Black Hole: tanks jitter each turn
     public bool Morphs { get; init; }                     // terrain morphs every turn, sky tints toward leader
     public bool VolcanoPlacement { get; init; }           // tanks must not be placed above height 45
+    public bool Generated { get; init; }                  // made by MapGenerator (Id 0), not one of the 27
     public IReadOnlyList<PropScatter> Props { get; init; } = Array.Empty<PropScatter>();
 }
