@@ -40,8 +40,8 @@ public static class EffectTicker
         var old = fx.Clone();
         bool melts = w.Landscape?.MeltsTerrain == true;
         var lava = new List<(int, int)>();
-        for (int x = Heightmap.PlayMin; x <= Heightmap.PlayMax; x++)
-        for (int y = Heightmap.PlayMin; y <= Heightmap.PlayMax; y++)
+        for (int x = Heightmap.PlayMin; x <= w.Play; x++)
+        for (int y = Heightmap.PlayMin; y <= w.Play; y++)
         {
             int v = old[x, y];
             if (v == 0) continue;

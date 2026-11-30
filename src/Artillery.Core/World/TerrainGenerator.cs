@@ -9,6 +9,7 @@ public static class TerrainGenerator
     /// <summary>Generate a full round landscape into <paramref name="world"/>.</summary>
     public static void Generate(WorldState world, LandscapeDef def, TpRandom rng)
     {
+        world.Resize(Heightmap.DefaultPlay);
         world.Landscape = def;
         world.Gravity = def.Gravity;
         world.AirResistance = def.AirResistance;

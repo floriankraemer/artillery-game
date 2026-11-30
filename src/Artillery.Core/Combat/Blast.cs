@@ -96,7 +96,7 @@ public static class Blast
             SmoothBox(h, cx, cy, Pas.Trunc(1.2 * R), 5);
             for (int x = cx - R - 1; x <= cx + R + 1; x++)
             for (int y = cy - R - 1; y <= cy + R + 1; y++)
-                if (Heightmap.InStorage(x, y) && h[x, y] < -50) h[x, y] = -35;
+                if (h.InStorage(x, y) && h[x, y] < -50) h[x, y] = -35;
         }
         ev.Add(new TerrainChangedEvent());
     }

@@ -16,8 +16,8 @@ public class AiTests
         s.World.Landscape = new LandscapeDef { Id = 13, Name = "T", Mode = GenMode.Plain };
         s.World.Height.Fill(ground);
         if (hilly)
-            for (int x = Heightmap.Min; x <= Heightmap.Max; x++)
-                for (int y = Heightmap.Min; y <= Heightmap.Max; y++)
+            for (int x = Heightmap.Min; x <= s.World.Height.Max; x++)
+                for (int y = Heightmap.Min; y <= s.World.Height.Max; y++)
                     s.World.Height[x, y] = ground + (int)(4 * Math.Sin(x * 0.4) + 3 * Math.Cos(y * 0.5));
         void Add(int i, double x, double y, PlayerType t) =>
             s.Tanks.Add(new Tank { Index = i, Name = "T" + i, X = x, Y = y, Hull = 100, Type = t,

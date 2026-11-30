@@ -1,21 +1,31 @@
 namespace Artillery.Core.World;
 
-/// <summary>Per-cell byte map with the same -5..55 indexing as <see cref="Heightmap"/>.</summary>
+/// <summary>Per-cell byte map with the same indexing as <see cref="Heightmap"/>.</summary>
 public sealed class CellMap
 {
-    private readonly byte[] _v = new byte[Heightmap.Size * Heightmap.Size];
+    private readonly byte[] _v;
+    private readonly int _play, _size;
+
+    public CellMap(int play = Heightmap.DefaultPlay)
+    {
+        _play = play;
+        _size = play + 5 - Heightmap.Min + 1;
+        _v = new byte[_size * _size];
+    }
+
+    private bool InStorage(int x, int y) => x >= Heightmap.Min && x <= _play + 5 && y >= Heightmap.Min && y <= _play + 5;
 
     public byte this[int x, int y]
     {
-        get => Heightmap.InStorage(x, y) ? _v[(x - Heightmap.Min) * Heightmap.Size + (y - Heightmap.Min)] : (byte)0;
-        set { if (Heightmap.InStorage(x, y)) _v[(x - Heightmap.Min) * Heightmap.Size + (y - Heightmap.Min)] = value; }
+        get => InStorage(x, y) ? _v[(x - Heightmap.Min) * _size + (y - Heightmap.Min)] : (byte)0;
+        set { if (InStorage(x, y)) _v[(x - Heightmap.Min) * _size + (y - Heightmap.Min)] = value; }
     }
 
     public void Clear() => Array.Clear(_v);
 
     public CellMap Clone()
     {
-        var c = new CellMap();
+        var c = new CellMap(_play);
         Array.Copy(_v, c._v, _v.Length);
         return c;
     }
