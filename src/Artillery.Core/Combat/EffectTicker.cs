@@ -40,8 +40,8 @@ public static class EffectTicker
         var old = fx.Clone();
         bool melts = w.Landscape?.MeltsTerrain == true;
         var lava = new List<(int, int)>();
-        for (int x = Heightmap.PlayMin; x <= Heightmap.PlayMax; x++)
-        for (int y = Heightmap.PlayMin; y <= Heightmap.PlayMax; y++)
+        for (int x = Heightmap.PlayMin; x <= w.Play; x++)
+        for (int y = Heightmap.PlayMin; y <= w.Play; y++)
         {
             int v = old[x, y];
             if (v == 0) continue;
@@ -64,14 +64,14 @@ public static class EffectTicker
                 foreach (var (dx, dy) in Specials.Dirs4)
                 {
                     int nx = x + dx, ny = y + dy;
-                    if (!Blast.Inside(nx, ny) || fx[nx, ny] != 0 || w.Height[nx, ny] >= w.Height[x, y]) continue;
+                    if (!s.World.Height.Interior(nx, ny) || fx[nx, ny] != 0 || w.Height[nx, ny] >= w.Height[x, y]) continue;
                     if (s.Rng.Next(10) < 8) fx[nx, ny] = 12;
                 }
             }
             else if (Effect.IsBurningGoo((byte)v))
             {
                 int nx = x + s.Rng.Next(9) - 4, ny = y + s.Rng.Next(9) - 4;
-                if (Blast.Inside(nx, ny) && Effect.IsGoo(fx[nx, ny])) fx[nx, ny] = (byte)(fx[nx, ny] + 2);
+                if (s.World.Height.Interior(nx, ny) && Effect.IsGoo(fx[nx, ny])) fx[nx, ny] = (byte)(fx[nx, ny] + 2);
                 Burn(w, x, y);
                 if (s.Rng.Next(4) == 0) fx[x, y] = 0;
             }
@@ -87,7 +87,7 @@ public static class EffectTicker
                 var (x, y) = lava[s.Rng.Next(lava.Count)];
                 var (dx, dy) = Specials.Dirs4[s.Rng.Next(4)];
                 int nx = x + dx, ny = y + dy;
-                if (!Blast.Inside(nx, ny) || fx[nx, ny] >= 20 || w.Height[nx, ny] > w.Height[x, y]) continue;
+                if (!s.World.Height.Interior(nx, ny) || fx[nx, ny] >= 20 || w.Height[nx, ny] > w.Height[x, y]) continue;
                 fx[nx, ny] = fx[x, y];
                 lava.Add((nx, ny));
             }
@@ -100,8 +100,8 @@ public static class EffectTicker
             {
                 if (!t.Alive) continue;
                 var from = t.Position;
-                t.X = Pas.Clamp(t.X + s.Rng.Next(3) - 1, 5, 45);
-                t.Y = Pas.Clamp(t.Y + s.Rng.Next(3) - 1, 5, 45);
+                t.X = Pas.Clamp(t.X + s.Rng.Next(3) - 1, 5, w.Play - 5);
+                t.Y = Pas.Clamp(t.Y + s.Rng.Next(3) - 1, 5, w.Play - 5);
                 t.Z = w.Height[(int)t.X, (int)t.Y] + 0.5;
                 if (from.X != t.X || from.Y != t.Y) ev.Add(new TankMovedEvent(t.Index, from, t.Position, MoveKind.Drift));
             }

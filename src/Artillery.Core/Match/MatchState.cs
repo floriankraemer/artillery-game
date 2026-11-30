@@ -6,9 +6,22 @@ namespace Artillery.Core.Match;
 /// <summary>Terrain + per-cell maps + active landscape parameters for the current round.</summary>
 public sealed class WorldState
 {
-    public Heightmap Height { get; } = new();
-    public CellMap Effects { get; } = new();
-    public CellMap Props { get; } = new();
+    public Heightmap Height { get; private set; } = new();
+    public CellMap Effects { get; internal set; } = new();
+    public CellMap Props { get; internal set; } = new();
+    /// <summary>Playable side length N (terrain generator design, "Map size").</summary>
+    public int Play => Height.Play;
+    /// <summary>Range factor k = N / 50.</summary>
+    public double Scale => Play / (double)Heightmap.DefaultPlay;
+
+    /// <summary>Replaces the three maps with empty ones of side <paramref name="play"/>; keeps them if the size already matches.</summary>
+    public void Resize(int play)
+    {
+        if (play == Play) return;
+        Height = new Heightmap(play);
+        Effects = new CellMap(play);
+        Props = new CellMap(play);
+    }
     public LandscapeDef Landscape { get; set; } = null!;
     public double Gravity { get; set; } = Balance.DefaultGravity;
     public double AirResistance { get; set; } = Balance.DefaultAir;

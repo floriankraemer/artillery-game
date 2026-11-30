@@ -255,7 +255,7 @@ public partial class MultiplayerScreen : Control
         else
         {
             sv.AddChild(UiKit.Lbl($"{s.Rounds} rounds · {s.MaxShots} shots · ${s.StartCash}"));
-            sv.AddChild(UiKit.Lbl($"Air resistance {(s.AirResistance ? "on" : "off")} · {s.Landscapes.Count} landscape(s)", "Dim"));
+            sv.AddChild(UiKit.Lbl($"Air resistance {(s.AirResistance ? "on" : "off")} · {(s.Generated is { } map ? $"{map.Biome} {map.Size}x{map.Size}" : $"{s.Landscapes.Count} landscape(s)")}", "Dim"));
             sv.AddChild(new HSeparator());
             for (int i = 0; i < s.Players.Count; i++)
             {

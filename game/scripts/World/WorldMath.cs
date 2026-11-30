@@ -8,15 +8,19 @@ namespace Artillery.Game.World;
 /// Sim: X = grid row ("north", bearing 0), Y = grid column (bearing 90 points to -Y, see Ballistics.LaunchVelocity), Z = height units (up).
 /// Godot (right-handed, Y up, -Z forward): north = -Z, east = +X, up = +Y.
 ///   gx = Center - simY,  gz = Center - simX,  gy = simZ * HeightScale.
-/// Right-handed check: sim (north, west, up) maps onto Godot (-Z, -X, +Y), a proper rotation. Vertices 1..50 span 49 units centred on the origin.
+/// Right-handed check: sim (north, west, up) maps onto Godot (-Z, -X, +Y), a proper rotation. Vertices 1..N span N-1 units centred on the origin.
 /// Bearing b (deg): sim direction (cos b, -sin b) maps to Godot (sin b, 0, -cos b); a node's RotationY for it is -b.
 /// </summary>
 public static class WorldMath
 {
     public const float HeightScale = 0.25f;
     public const float CellSize = 1f;
-    public const float Center = 25.5f;
     public const float BaseY = -3f;
+
+    /// <summary>Sim coordinate shown at the Godot origin: (N+1)/2 of the map last built.</summary>
+    public static float Center { get; private set; } = 25.5f;
+    /// <summary>Centres the conversion on a map of side <paramref name="play"/> (called by <see cref="TerrainView.Build"/>).</summary>
+    public static void SetMapSize(int play) => Center = (play + 1) / 2f;
 
     public static Vector3 ToGodot(double x, double y, double z) => new((float)(Center - y), (float)(z * HeightScale), (float)(Center - x));
     public static Vector3 ToGodot(Vec3d v) => ToGodot(v.X, v.Y, v.Z);

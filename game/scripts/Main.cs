@@ -2,10 +2,12 @@ using Godot;
 using Artillery.Core.Ai;
 using Artillery.Core.Items;
 using Artillery.Core.Match;
+using Artillery.Core.World;
 using Artillery.Game.Battle;
 using Artillery.Game.Camera;
 using Artillery.Game.Net;
 using Artillery.Game.Ui;
+using Artillery.Game.World;
 
 namespace Artillery.Game;
 
@@ -55,7 +57,9 @@ public partial class Main : Node
 			else if (a.StartsWith("--seed=")) _shotSeed = uint.Parse(a[7..]);
 			else if (a.StartsWith("--view=")) _shotView = Enum.Parse<ViewPreset>(a[7..], true);
 			else if (a == "--info") _shotInfo = true;
+			else if (a.StartsWith("--map=") && GeneratedMap.TryParse(a[6..], out var map)) _map = map;
 		}
+		TerrainView.LogRebuildTime = _autoplay || _shotPath != null;
 		if (_humantest)
 		{
 			var ht = new HumanTest { Name = "HumanTest", Screens = _layer, ProcessMode = ProcessModeEnum.Always };
@@ -95,8 +99,12 @@ public partial class Main : Node
 		catch (Exception ex) { GD.PushError($"Main flow failed: {ex}"); GetTree().Quit(1); }
 	}
 
+	/// <summary>--map=Hills,150,5,4,2,3,5 (screenshot, autoplay and online tests).</summary>
+	private GeneratedMap? _map;
+
 	private MatchSettings ShotSettings() => new()
 	{
+		Generated = _map,
 		Players = new() { new("Alpha", PlayerType.Human), new("Bravo", PlayerType.Fox), new("Charlie", PlayerType.Dolphin), new("Delta", PlayerType.Human) },
 		Rounds = 2, MaxShots = 12, StartCash = 20000, Seed = _shotSeed, Order = PlayOrder.Sequential,
 		Landscapes = new() { 14 },
@@ -194,7 +202,7 @@ public partial class Main : Node
 	/// <summary>Dev aid: renders the multiplayer screen to a PNG (--mpshot=ABS.png) and quits.</summary>
 	private async Task MpShot()
 	{
-		if (_mpScreen == "setup") { var su = Show<SetupScreen>("SetupScreen"); su.Init(SetupScreen.DefaultSettings()); su.UseForLobby(); }
+		if (_mpScreen == "setup") { var su = Show<SetupScreen>("SetupScreen"); var def = SetupScreen.DefaultSettings(); def.Generated = _map; su.Init(def); su.UseForLobby(); }
 		else if (_mpScreen == "settings") ShowNode(new SettingsScreen());
 		else ShowNode(new MultiplayerScreen().Init(_net));
 		for (int i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -220,6 +228,7 @@ public partial class Main : Node
 					{
 						Players = new() { new("a", PlayerType.Human), new("b", PlayerType.Human), new("c", PlayerType.Fox) },
 						Rounds = 2, MaxShots = 6, StartCash = 8000, Seed = 99, Order = PlayOrder.Random, AirResistance = true, Wind = true, WindChangeEvery = 2, Landscapes = new() { 14, 3 },
+						Generated = _map,
 					});
 				else if (!started && _net.StartBlocker() == null) { started = true; _net.StartMatch(); }
 			};
@@ -265,8 +274,9 @@ public partial class Main : Node
 		finally { _net.MatchStarting -= OnStart; Clear(); }
 	}
 
-	private static MatchSettings AutoSettings() => new()
+	private MatchSettings AutoSettings() => new()
 	{
+		Generated = _map,
 		Players = Enumerable.Range(1, 4).Select(i => new PlayerSetup($"CPU {i}", i % 2 == 0 ? PlayerType.Fox : PlayerType.Dolphin)).ToList(),
 		Rounds = 2, MaxShots = 8, StartCash = 5000, Seed = 777, Order = PlayOrder.Random,
 		Landscapes = new() { 14, 3, 5 },

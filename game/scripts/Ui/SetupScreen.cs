@@ -19,6 +19,13 @@ public partial class SetupScreen : Control
 	private int _focusLand = 13;
 	private uint _seed = 12345;
 	private bool _built;
+	private bool _generated;                                  // generator tab active
+	private GeneratedMap _spec = GeneratedMap.Default(Biome.Hills);
+	private uint _previewSeed = 12345;
+	private float _previewScale = 1;
+	private MapGeneratorPanel _mapPanel = null!;
+	private Control _classicPanel = null!;
+	private Button _classicTab = null!, _generatorTab = null!;
 
 	private VBoxContainer _playerBox = null!;
 	private Button _addBtn = null!;
@@ -46,11 +53,14 @@ public partial class SetupScreen : Control
 	public void Init(MatchSettings s)
 	{
 		_defaults = s;
-		Apply(s);
+		Apply(s, SavedSpec());
 	}
 
-	private void Apply(MatchSettings s)
+	/// <summary>Fills the form; <paramref name="remembered"/> keeps the generator values while the classic tab is chosen.</summary>
+	private void Apply(MatchSettings s, GeneratedMap? remembered = null)
 	{
+		_generated = s.Generated != null;
+		_spec = s.Generated ?? remembered ?? GeneratedMap.Default(Biome.Hills);
 		_players.Clear();
 		foreach (var p in s.Players.Take(4)) _players.Add((p.Name, p.Type));
 		while (_players.Count < 2) _players.Add(("", PlayerType.Human));
@@ -64,6 +74,7 @@ public partial class SetupScreen : Control
 		_order.Selected = (int)s.Order; _air.ButtonPressed = s.AirResistance;
 		_wind.ButtonPressed = s.Wind; _windEvery.Value = Math.Clamp(s.WindChangeEvery, 1, 10); SyncWind();
 		RebuildPlayers(); SyncLandButtons();
+		_mapPanel.Value = _spec; ShowTab(_generated);
 	}
 
 	public override void _Ready()
@@ -120,7 +131,13 @@ public partial class SetupScreen : Control
 		// ---- right: landscapes + preview
 		var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		cols.AddChild(right);
+		var tabs = new HBoxContainer(); right.AddChild(tabs);
+		_classicTab = UiKit.Btn("Classic landscapes", () => ShowTab(false), minW: 220); _classicTab.ToggleMode = true;
+		_generatorTab = UiKit.Btn("Map generator", () => ShowTab(true), minW: 220); _generatorTab.ToggleMode = true;
+		tabs.AddChild(_classicTab); tabs.AddChild(_generatorTab);
+
 		var lp = new PanelContainer(); right.AddChild(lp);
+		_classicPanel = lp;
 		var lv = new VBoxContainer(); lp.AddChild(lv);
 		var lh = new HBoxContainer(); lv.AddChild(lh);
 		lh.AddChild(new Label { Text = "Landscapes (at least one)", ThemeTypeVariation = "Heading", SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -137,6 +154,11 @@ public partial class SetupScreen : Control
 			b.MouseEntered += () => ShowPreviewFor(id);
 			_landBtns[id] = b; lg.AddChild(b);
 		}
+
+		var gp = new PanelContainer { Visible = false }; right.AddChild(gp);
+		_mapPanel = new MapGeneratorPanel(); gp.AddChild(_mapPanel);
+		_mapPanel.Changed += () => { _spec = _mapPanel.Value; ShowGeneratedPreview(); };
+		_mapPanel.NewPreviewRequested += () => { _previewSeed = GD.Randi(); ShowGeneratedPreview(); };
 
 		var prevPanel = new PanelContainer { SizeFlagsVertical = SizeFlags.ExpandFill }; right.AddChild(prevPanel);
 		var prevV = new VBoxContainer(); prevPanel.AddChild(prevV);
@@ -161,8 +183,7 @@ public partial class SetupScreen : Control
 		bar.AddChild(_startBtn);
 
 		_built = true;
-		Apply(_defaults);
-		ShowPreview();
+		Apply(_defaults, SavedSpec());
 	}
 
 	/// <summary>Online host mode: the form only configures the lobby; "Human" seats are filled by the connected players.</summary>
@@ -235,7 +256,39 @@ public partial class SetupScreen : Control
 		for (int i = 1; i <= 27; i++) _landBtns[i].SetPressedNoSignal(_lands.Contains(i));
 	}
 
+	// ---- map source ---------------------------------------------------------------------
+
+	private void ShowTab(bool generated)
+	{
+		_generated = generated;
+		_classicTab.SetPressedNoSignal(!generated);
+		_generatorTab.SetPressedNoSignal(generated);
+		_classicPanel.Visible = !generated;
+		((Control)_mapPanel.GetParent()).Visible = generated;
+		if (generated) ShowGeneratedPreview();
+		else { _shownLand = -1; ShowPreview(); }
+	}
+
 	// ---- preview ------------------------------------------------------------------------
+
+	private void ShowGeneratedPreview()
+	{
+		var spec = _mapPanel.Value;
+		var w = new WorldState();
+		MapGenerator.Generate(w, spec, new TpRandom(_previewSeed));
+		Show(w, $"preview: {spec.Biome} {spec.Size}x{spec.Size} (each round gets a fresh map)");
+		_shownLand = -1;
+	}
+
+	private void Show(WorldState w, string title)
+	{
+		float scale = (float)w.Scale;
+		if (scale != _previewScale) { _previewScale = scale; _dist = 82 * scale; UpdateCam(); }
+		_previewWorld = w;
+		_terrain.Build(w);
+		_previewName.Text = title;
+		_previewName.RemoveThemeColorOverride("font_color");
+	}
 
 	private void BuildPreview(SubViewportContainer svc)
 	{
@@ -261,6 +314,7 @@ public partial class SetupScreen : Control
 		_camPivot.Position = new Vector3(0, 5, 0);
 		_camPivot.RotationDegrees = new Vector3(-_pitch, _yaw, 0);
 		_cam.Position = new Vector3(0, 0, _dist);
+		_cam.Far = 600f * _previewScale;
 	}
 
 	private void OnPreviewInput(InputEvent e)
@@ -268,8 +322,8 @@ public partial class SetupScreen : Control
 		if (e is InputEventMouseButton mb)
 		{
 			if (mb.ButtonIndex == MouseButton.Left) _dragging = mb.Pressed;
-			else if (mb.ButtonIndex == MouseButton.WheelUp) { _dist = Math.Max(30, _dist - 4); UpdateCam(); }
-			else if (mb.ButtonIndex == MouseButton.WheelDown) { _dist = Math.Min(140, _dist + 4); UpdateCam(); }
+			else if (mb.ButtonIndex == MouseButton.WheelUp) { _dist = Math.Max(30, _dist - 4 * _previewScale); UpdateCam(); }
+			else if (mb.ButtonIndex == MouseButton.WheelDown) { _dist = Math.Min(140 * _previewScale, _dist + 4 * _previewScale); UpdateCam(); }
 		}
 		else if (e is InputEventMouseMotion mm && _dragging)
 		{
@@ -289,15 +343,12 @@ public partial class SetupScreen : Control
 	/// <summary>Generates the given landscape into the preview viewport (called on hover).</summary>
 	public void ShowPreviewFor(int id)
 	{
-		if (!_built || id == _shownLand) return;
+		if (!_built || _generated || id == _shownLand) return;
 		_shownLand = id;
 		var def = LandscapeCatalog.Get(id);
 		var w = new WorldState();
 		TerrainGenerator.Generate(w, def, new TpRandom(_seed));
-		_previewWorld = w;
-		_terrain.Build(w);
-		_previewName.Text = $"{def.Name} (#{id})";
-		_previewName.RemoveThemeColorOverride("font_color");
+		Show(w, $"{def.Name} (#{id})");
 	}
 
 	// ---- settings -----------------------------------------------------------------------
@@ -309,6 +360,7 @@ public partial class SetupScreen : Control
 			Rounds = (int)_rounds.Value, MaxShots = (int)_shots.Value, StartCash = (int)_cash.Value,
 			Order = (PlayOrder)_order.Selected, AirResistance = _air.ButtonPressed, Wind = _wind.ButtonPressed, WindChangeEvery = (int)_windEvery.Value,
 			Landscapes = new HashSet<int>(_lands), Seed = (uint)GD.Randi(),
+			Generated = _generated ? _mapPanel.Value : null,
 			Players = new List<PlayerSetup>(),
 		};
 		for (int i = 0; i < _players.Count; i++)
@@ -333,6 +385,8 @@ public partial class SetupScreen : Control
 		cf.SetValue(Section, "rounds", s.Rounds); cf.SetValue(Section, "max_shots", s.MaxShots); cf.SetValue(Section, "start_cash", s.StartCash);
 		cf.SetValue(Section, "order", (int)s.Order); cf.SetValue(Section, "air", s.AirResistance); cf.SetValue(Section, "wind", s.Wind); cf.SetValue(Section, "wind_every", s.WindChangeEvery);
 		cf.SetValue(Section, "landscapes", string.Join(",", s.Landscapes.OrderBy(x => x)));
+		cf.SetValue(Section, "map_source", _generated ? "generated" : "classic");
+		cf.SetValue(Section, "map_spec", _mapPanel.Value.Encode());
 		cf.SetValue(Section, "player_count", s.Players.Count);
 		for (int i = 0; i < _players.Count; i++) { cf.SetValue(Section, $"p{i}_name", _players[i].name); cf.SetValue(Section, $"p{i}_type", (int)_players[i].type); }
 		_status.Text = cf.Save(UiSettings.FilePath) == Error.Ok ? "Settings saved." : "Could not save settings.";
@@ -357,6 +411,7 @@ public partial class SetupScreen : Control
 		s.Landscapes = new HashSet<int>(((string)cf.GetValue(Section, "landscapes", "13")).Split(',', StringSplitOptions.RemoveEmptyEntries)
 			.Select(x => int.TryParse(x, out var v) ? v : 0).Where(v => v is >= 1 and <= 27));
 		if (s.Landscapes.Count == 0) s.Landscapes.Add(13);
+		if ((string)cf.GetValue(Section, "map_source", "classic") == "generated") s.Generated = SavedSpec();
 		int n = Math.Clamp((int)cf.GetValue(Section, "player_count", 2), 2, 4);
 		for (int i = 0; i < n; i++)
 		{
@@ -367,10 +422,18 @@ public partial class SetupScreen : Control
 		return s;
 	}
 
+	/// <summary>The saved generator values; null if there are none or they cannot be read.</summary>
+	private static GeneratedMap? SavedSpec()
+	{
+		var cf = new ConfigFile();
+		if (cf.Load(UiSettings.FilePath) != Error.Ok || !cf.HasSection(Section)) return null;
+		return GeneratedMap.TryParse((string)cf.GetValue(Section, "map_spec", ""), out var map) ? map : null;
+	}
+
 	private void LoadSettings()
 	{
 		var s = LoadSaved();
 		if (s == null) { _status.Text = "No saved settings."; return; }
-		Apply(s); _status.Text = "Settings loaded.";
+		Apply(s, SavedSpec()); _status.Text = "Settings loaded.";
 	}
 }

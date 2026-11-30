@@ -24,6 +24,10 @@ public static class AiPlayer
         int n = mem.ShotsAtTarget;
         int type = (int)me.Type;
         int count = s.PlayerCount;
+        // Big maps (terrain generator design, "AI"). Everything gated on big keeps classic matches drawing the same numbers.
+        double k0 = s.World.Scale;
+        bool big = k0 > 1;
+        int limit = (int)(MaxAttempts * k0);
 
         // --- target bookkeeping ---
         int target = mem.Target;
@@ -46,7 +50,7 @@ public static class AiPlayer
             tele = false;
             for (int tries = 0; tries < 30 && !tele; tries++)
             {
-                int dx = rng.Next(46) + 2, dy = rng.Next(46) + 2;
+                int dx = rng.Next(s.World.Play - 4) + 2, dy = rng.Next(s.World.Play - 4) + 2;
                 var fx = s.World.Effects;
                 if (s.World.Height[dx, dy] > s.World.WaterLevel + 10 && fx[dx, dy] == 0 && fx[dx + 2, dy + 2] == 0
                     && fx[dx - 7, dy - 3] == 0 && fx[dx + 6, dy - 9] == 0 && NearestTank(s, dx, dy, -1) > 15)
@@ -74,19 +78,24 @@ public static class AiPlayer
         double power, elevation;
         int tol = 1, attempts = 0;
         bool hit;
+        elevation = 45; power = 50;
         do
         {
             attempts++;
-            elevation = rng.Next(85) + 5;
-            power = rng.Next(100);
-            if (hasMem && attempts <= 30)
+            // classic: every attempt is a fresh guess. Big maps: a fresh guess every 8th, refined in between (below).
+            if (!big || attempts % 8 == 1)
             {
-                power = Math.Clamp(mem.Power + rng.Next(5) - rng.Next(5), 0, 100);
-                elevation = Math.Clamp(mem.Elevation + rng.Next(5) - rng.Next(5), 0, 90);
-                bearing = mem.Bearing;
-                if (type >= 4 && s.TurnCounter > 1 && tgt.Has(UtilityId.GravityShield)) elevation = rng.Next(30) + 60;
+                elevation = rng.Next(85) + 5;
+                power = rng.Next(100);
+                if (hasMem && attempts <= 30)
+                {
+                    power = Math.Clamp(mem.Power + rng.Next(5) - rng.Next(5), 0, 100);
+                    elevation = Math.Clamp(mem.Elevation + rng.Next(5) - rng.Next(5), 0, 90);
+                    bearing = mem.Bearing;
+                    if (type >= 4 && s.TurnCounter > 1 && tgt.Has(UtilityId.GravityShield)) elevation = rng.Next(30) + 60;
+                }
+                else bearing = Bearing(ddx, ddy);
             }
-            else bearing = Bearing(ddx, ddy);
 
             var r = Ballistics.Fly(s, player, WeaponId.BasicShell, CasingId.Impact, pos,
                 Ballistics.LaunchVelocity(me, power, bearing, elevation), false);
@@ -99,8 +108,16 @@ public static class AiPlayer
                     foreach (var t in s.AllTanks)
                         if (t.Index != player && t.Alive && Math.Abs(lx - t.X) <= tol && Math.Abs(ly - t.Y) <= tol) { hit = true; break; }
             }
-            if (attempts > MaxAttempts) { hit = true; tele = false; }
-            if (attempts % 30 == 2 && attempts > 5) tol++;
+            if (big && !hit && attempts % 8 != 0)
+            {
+                // wind drift and range errors grow with the map: turn against the miss and scale power (range ~ power squared)
+                double wanted = Math.Sqrt(ddx * ddx + ddy * ddy);
+                double got = Math.Max(1, Math.Sqrt((lx - me.X) * (lx - me.X) + (ly - me.Y) * (ly - me.Y)));
+                bearing += Wrap(Bearing(ddx, ddy) - Bearing(lx - me.X, ly - me.Y));
+                power = Math.Clamp(power * Math.Sqrt(wanted / got), 1, 100);
+            }
+            if (attempts > limit) { hit = true; tele = false; }
+            if (attempts % 30 == 2 && attempts > 5 && (!big || tol < 7)) tol++;
         } while (!hit);
 
         // --- shot counter and memory (exact solution before noise) ---
@@ -113,13 +130,15 @@ public static class AiPlayer
 
         if (!tele)
         {
+            double p0 = power, b0 = bearing;
             ApplyNoise(rng, me.Type, k, ref power, ref bearing);
-            if (tgt.Has(UtilityId.GravityShield)) bearing += rng.Next(30);
+            if (big) { power = p0 + (power - p0) / k0; bearing = b0 + (bearing - b0) / k0; }   // same miss in cells as classic
+            if (tgt.Has(UtilityId.GravityShield)) bearing += rng.Next(30) / k0;
         }
         power = Math.Clamp(power, 0, 100);
         int bearingOut = ((Pas.Round(bearing) % 360) + 360) % 360;
 
-        var weapon = ChooseWeapon(s, me, tgt, dist, k, type, tele, ref power);
+        var weapon = ChooseWeapon(s, me, tgt, Pas.Round(dist / k0), k, type, tele, ref power);
         return new ShotInput(weapon, CasingId.Impact, power, bearingOut, elevation, tele ? (tdx, tdy) : null);
     }
 
@@ -130,6 +149,9 @@ public static class AiPlayer
         double b = 360.0 - Math.Atan2(dy, dx) * 180.0 / Math.PI;
         return b % 360.0;
     }
+
+    /// <summary>Angle difference mapped to -180..180.</summary>
+    private static double Wrap(double degrees) => degrees - 360 * Math.Floor((degrees + 180) / 360);
 
     private static double NearestTank(MatchState s, double x, double y, int exclude)
     {

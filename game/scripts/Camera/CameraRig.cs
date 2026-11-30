@@ -17,6 +17,9 @@ public partial class CameraRig : Node3D
     public ViewPreset View { get; private set; } = ViewPreset.Iso;
     /// <summary>Point the rig orbits around (map centre by default).</summary>
     public Vector3 Focus { get; set; } = new(0, 6f, 0);
+    /// <summary>Map side / 50; set with <see cref="SetMapScale"/>.</summary>
+    public float MapScale { get; private set; } = 1f;
+    private static readonly Vector3 MapCentre = new(0, 6f, 0);
     [Export] public float RotateSpeedDeg { get; set; } = 70f;
     [Export] public bool HandleInput { get; set; } = true;
 
@@ -26,12 +29,21 @@ public partial class CameraRig : Node3D
     private Vector3? _follow;
     private bool _dragging;
 
-    private static (float pitch, float dist) Preset(ViewPreset v) => v switch
+    // Big maps: Plan shows the whole map; Side/Iso back off less so the current tank stays readable.
+    private (float pitch, float dist) Preset(ViewPreset v) => v switch
     {
-        ViewPreset.Side => (13f, 82f),
-        ViewPreset.Iso => (38f, 74f),
-        _ => (90f, 60f),
+        ViewPreset.Side => (13f, 82f * (1 + (MapScale - 1) / 2)),
+        ViewPreset.Iso => (38f, 74f * (1 + (MapScale - 1) / 2)),
+        _ => (90f, 60f * MapScale),
     };
+
+    /// <summary>Adapts distances, zoom limit and far plane to a map of side 50 * <paramref name="scale"/>.</summary>
+    public void SetMapScale(float scale)
+    {
+        MapScale = scale;
+        Camera.Far = 600f * scale;
+        SetView(View, true);
+    }
 
     public override void _Ready()
     {
@@ -63,8 +75,8 @@ public partial class CameraRig : Node3D
         if (e is InputEventMouseButton mb)
         {
             if (mb.ButtonIndex == MouseButton.Right) _dragging = mb.Pressed;
-            else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp) _tDist = Mathf.Clamp(_tDist * 0.9f, 12f, 160f);
-            else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown) _tDist = Mathf.Clamp(_tDist * 1.1f, 12f, 160f);
+            else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp) _tDist = Mathf.Clamp(_tDist * 0.9f, 12f, 160f * MapScale);
+            else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown) _tDist = Mathf.Clamp(_tDist * 1.1f, 12f, 160f * MapScale);
         }
         else if (e is InputEventMouseMotion mm && _dragging)
         {
@@ -85,7 +97,7 @@ public partial class CameraRig : Node3D
         _yaw = Mathf.Lerp(_yaw, _tYaw, k);
         _pitch = Mathf.Lerp(_pitch, _tPitch, k);
         _dist = Mathf.Lerp(_dist, _tDist, k);
-        var f = _follow ?? Focus;
+        var f = MapScale > 1 && View == ViewPreset.Plan ? MapCentre : _follow ?? Focus;
         _focusCur = _focusCur.Lerp(f, 1f - Mathf.Exp(-(_follow.HasValue ? 12f : 6f) * d));
         Apply();
     }
@@ -99,14 +111,16 @@ public partial class CameraRig : Node3D
         if (Camera.Projection == Camera3D.ProjectionType.Orthogonal) Camera.Size = _dist * 0.95f;
     }
 
-    /// <summary>Grid cell (sim x row, y column, 1..50) under a screen position, found by marching the camera ray against the heightfield.</summary>
+    /// <summary>Grid cell (sim x row, y column, 1..N) under a screen position, found by marching the camera ray against the heightfield.</summary>
     public (int x, int y)? Pick(Vector2 screenPos)
     {
         if (Terrain?.World == null) return null;
         var o = Camera.ProjectRayOrigin(screenPos);
         var dir = Camera.ProjectRayNormal(screenPos);
         float prevT = 0, t = 0;
-        const float step = 0.25f, max = 400f;
+        const float step = 0.25f;
+        float max = 400f * MapScale;
+        int side = Terrain.World.Play;
         for (; t < max; t += step)
         {
             var p = o + dir * t;
@@ -123,7 +137,7 @@ public partial class CameraRig : Node3D
                 var hit = o + dir * b;
                 var (sx, sy) = WorldMath.ToSim(hit);
                 int ix = (int)Math.Round(sx, MidpointRounding.AwayFromZero), iy = (int)Math.Round(sy, MidpointRounding.AwayFromZero);
-                return (Math.Clamp(ix, 1, 50), Math.Clamp(iy, 1, 50));
+                return (Math.Clamp(ix, 1, side), Math.Clamp(iy, 1, side));
             }
             prevT = t;
         }

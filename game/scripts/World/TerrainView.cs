@@ -10,8 +10,12 @@ namespace Artillery.Game.World;
 /// </summary>
 public partial class TerrainView : Node3D
 {
-    private const int Lo = 1, Hi = 50;
-    private const int Cells = Hi - Lo; // 49
+    private const int Lo = 1;
+    private int Hi = 50;                    // map side N of the bound world
+    private int Cells => Hi - Lo;
+
+    /// <summary>Print every rebuild's duration (screenshot and autoplay runs).</summary>
+    public static bool LogRebuildTime;
 
     /// <summary>Overall colour brightness multiplier for the palette ramp.</summary>
     [Export] public float Brightness { get; set; } = 1.0f;
@@ -25,7 +29,7 @@ public partial class TerrainView : Node3D
     private Color[] _ramp = Array.Empty<Color>();
     private Color _waterCol;
     private int _scheme = -1;
-    private readonly Vector3[] _grid = new Vector3[(Hi + 2) * (Hi + 2)];
+    private Vector3[] _grid = Array.Empty<Vector3>();
 
     private static Color C(double r, double g, double b) => new((float)(r / 63), (float)(g / 63), (float)(b / 63));
 
@@ -66,6 +70,9 @@ void fragment() {
     {
         Init();
         World = world;
+        Hi = world.Play;
+        WorldMath.SetMapSize(Hi);
+        if (_grid.Length != (Hi + 2) * (Hi + 2)) _grid = new Vector3[(Hi + 2) * (Hi + 2)];
         _scheme = world.Landscape?.PaletteScheme ?? 4;
         _ramp = Palette.Ramp(_scheme);
         for (int i = 0; i < _ramp.Length; i++) _ramp[i] = Lighten(_ramp[i], Brightness);
@@ -80,11 +87,12 @@ void fragment() {
     {
         if (World == null) return;
         Init();
+        var clock = LogRebuildTime ? System.Diagnostics.Stopwatch.StartNew() : null;
         var w = World; var h = w.Height; var ld = w.Landscape;
         bool shade = ld?.SlopeShading ?? true; double light = ld?.Light ?? 0.8; bool water = w.HasWater;
         int maxBand = _scheme == 12 ? Palette.Bands - 1 : 16;
 
-        const int stride = Hi + 2;
+        int stride = Hi + 2;
         for (int x = Lo; x <= Hi; x++)
         for (int y = Lo; y <= Hi; y++) _grid[x * stride + y] = WorldMath.ToGodot(x, y, h[x, y]);
 
@@ -162,6 +170,7 @@ void fragment() {
 
         RebuildWater(water);
         RebuildProps();
+        if (clock != null) GD.Print($"terrain {Hi}x{Hi} rebuilt in {clock.Elapsed.TotalMilliseconds:0.0} ms");
     }
 
     private void RebuildWater(bool water)

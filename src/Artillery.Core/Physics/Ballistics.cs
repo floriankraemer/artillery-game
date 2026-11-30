@@ -27,6 +27,9 @@ public static class Ballistics
         return new Vec3d(x, y, s.World.Height.HeightAt(x, y) + 1);
     }
 
+    /// <summary>Longest horizontal distance (cells) between two terrain tests on big maps.</summary>
+    private const double SubStep = 0.45;
+
     private static double Heading(double vx, double vy)
     {
         double h = Math.Atan2(vx, vy);
@@ -38,11 +41,15 @@ public static class Ballistics
     {
         var w = s.World;
         var hm = w.Height;
+        int edge = w.Play - 1;                       // last cell inside the map
         double g = w.Gravity;
         bool air = (s.Settings.AirResistance || (w.Landscape?.ForceAir ?? false)) && weapon != WeaponId.Flamethrower;
         double airK = (w.AirResistance + 1) / 2;
-        var wind = s.WindAccel;
         bool sds = weapon == WeaponId.SatelliteLaunch;
+        // Big maps (terrain generator design, "Physics and rules"): horizontal speed and wind grow by k = N / 50,
+        // so range grows by k while flight time and arc height stay. Satellite launch is left as it is.
+        double reach = sds ? 1 : w.Scale;
+        var wind = (X: s.WindAccel.X * reach, Y: s.WindAccel.Y * reach);
         if (sds) casing = CasingId.Impact;
         Tank? me = shooter >= 1 && shooter < s.Tanks.Count ? s.Tanks[shooter] : null;
 
@@ -67,6 +74,9 @@ public static class Ballistics
         double k = Balance.LaunchScale;
         if (me != null && me.Has(UtilityId.PowerBooster)) k *= Balance.ExtraPowerScale;
         vx *= k; vy *= k; vz *= k;
+        vx *= reach; vy *= reach;
+        // Fast shells would step over narrow ridges; casings that steer or dig keep their own contact rules.
+        bool subStep = reach > 1 && casing is not (CasingId.Tunneling or CasingId.Rolling or CasingId.Cruise or CasingId.SmartCruise);
 
         var path = new List<Vec3d>();
         int steps = 0;
@@ -76,7 +86,21 @@ public static class Ballistics
         do
         {
             double zPrev = z;
+            double x0 = x, y0 = y;
             x += vx; y += vy; z += vz; steps++;
+
+            if (subStep)
+            {
+                int parts = (int)Math.Ceiling(Math.Max(Math.Abs(vx), Math.Abs(vy)) / SubStep);
+                for (int i = 1; i < parts; i++)
+                {
+                    double f = i / (double)parts;
+                    double px = x0 + (x - x0) * f, py = y0 + (y - y0) * f, pz = zPrev + (z - zPrev) * f;
+                    if (hm.HeightAt(px, py) + 0.1 < pz) continue;
+                    x = px; y = py; z = pz;
+                    break;
+                }
+            }
 
             if (sds) { vx *= 0.99; vy *= 0.99; vz += 0.02; }
 
@@ -212,10 +236,10 @@ public static class Ballistics
             }
 
             if (sds && !hit && z > 260) { orbit = true; break; }
-            if (gx < 1 || gx > 49 || gy < 1 || gy > 49) hit = true;
+            if (gx < 1 || gx > edge || gy < 1 || gy > edge) hit = true;
         } while (!hit && steps <= Balance.MaxFlightSteps);
 
-        bool off = orbit || Pas.Round(x) < 1 || Pas.Round(x) > 49 || Pas.Round(y) < 1 || Pas.Round(y) > 49;
+        bool off = orbit || Pas.Round(x) < 1 || Pas.Round(x) > edge || Pas.Round(y) < 1 || Pas.Round(y) > edge;
         return new FlightResult(new Vec3d(x, y, z), off, orbit, path, steps);
     }
 

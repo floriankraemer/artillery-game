@@ -97,6 +97,8 @@ public partial class BattleScene : Node3D
 
         var s = _engine.State;
         _terrain.Build(s.World);
+        _rig.SetMapScale((float)s.World.Scale);
+        _sun.DirectionalShadowMaxDistance = 160f * (float)s.World.Scale;
         ApplyEnvironment(s.World.Landscape?.PaletteScheme ?? 4);
         foreach (var t in s.AllTanks)
         {
@@ -164,6 +166,7 @@ public partial class BattleScene : Node3D
                 SnapshotDisplay();
                 _hud.SetTurn(s, me, _disp[me.Index].hull, _disp[me.Index].shield);
                 _views[me.Index - 1].SetAim(me.Bearing, me.Elevation);
+                if (s.World.Scale > 1) _rig.Focus = _views[me.Index - 1].Position + Vector3.Up;   // big maps: look at whose turn it is
                 if (await HandleRequest()) break;
 
                 if (me.IsComputer || _autoplay || (ScreenshotPath != null && _turnsPlayed < ScreenshotAfterShots)) await ComputerTurn(me);

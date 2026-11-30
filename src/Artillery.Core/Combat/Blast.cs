@@ -11,8 +11,6 @@ public static class Blast
     /// <summary>Unknown in the original (the "k" of <c>Random(30) + R*k &gt; 30</c>); chosen so big blasts clear most effects.</summary>
     private const int DampK = 3;
 
-    /// <summary>Playable-cell test used by every effect (cells 2..49, i.e. strictly inside the border ring).</summary>
-    internal static bool Inside(int x, int y) => x > 1 && x < 50 && y > 1 && y < 50;
 
     internal static int Dist2D(double ax, double ay, double bx, double by)
         => Pas.Round(Math.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by)));
@@ -57,14 +55,14 @@ public static class Blast
         int cx = Pas.Round(at.X), cy = Pas.Round(at.Y);
         ev.Add(new ExplosionEvent(at, radius, radius >= 25 ? ExplosionKind.Nuke : kind));
         int R = radius;
-        if (R > 0 && cx >= 1 && cx <= 50 && cy >= 1 && cy <= 50)
+        if (R > 0 && cx >= 1 && cx <= h.Play && cy >= 1 && cy <= h.Play)
         {
             int h0 = h[cx, cy];
             for (int i = -R; i <= R; i++)
             for (int j = -R; j <= R; j++)
             {
                 int x = cx + i, y = cy + j;
-                if (!Inside(x, y)) continue;
+                if (!h.Interior(x, y)) continue;
                 int depth = Pas.Clamp(Pas.Round(4.0 * R - Math.Sqrt(4.5 * i * (4.5 * i) + 4.5 * j * (4.5 * j))), 0, 2 * R);
                 int T = R < 9 ? Pas.Round(h0 - depth / 2.0) : Pas.Round((double)(h0 - depth));
                 int cur = h[x, y];
@@ -96,15 +94,15 @@ public static class Blast
             SmoothBox(h, cx, cy, Pas.Trunc(1.2 * R), 5);
             for (int x = cx - R - 1; x <= cx + R + 1; x++)
             for (int y = cy - R - 1; y <= cy + R + 1; y++)
-                if (Heightmap.InStorage(x, y) && h[x, y] < -50) h[x, y] = -35;
+                if (h.InStorage(x, y) && h[x, y] < -50) h[x, y] = -35;
         }
         ev.Add(new TerrainChangedEvent());
     }
 
-    /// <summary>n passes of 5-point smoothing over a box of ±r around the centre, cells 3..47 (02 §2c).</summary>
+    /// <summary>n passes of 5-point smoothing over a box of ±r around the centre, cells 3..N-3 (02 §2c).</summary>
     internal static void SmoothBox(Heightmap h, int cx, int cy, int r, int passes)
     {
-        int x0 = Math.Max(3, cx - r), x1 = Math.Min(47, cx + r), y0 = Math.Max(3, cy - r), y1 = Math.Min(47, cy + r);
+        int x0 = Math.Max(3, cx - r), x1 = Math.Min(h.Play - 3, cx + r), y0 = Math.Max(3, cy - r), y1 = Math.Min(h.Play - 3, cy + r);
         if (x0 > x1 || y0 > y1) return;
         for (int p = 0; p < passes; p++)
         {
