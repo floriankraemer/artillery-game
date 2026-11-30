@@ -233,6 +233,9 @@ Ok "$ExeName ($([math]::Round((Get-Item $ExePath).Length / 1MB, 1)) MB)"
 if ($Platform -eq "macos") {
     $archs = (lipo -archs $ExePath) -join " "
     if ($archs.Trim() -ne "arm64") { throw "expected an arm64-only executable, got: $archs" }
+    # The kernel kills the app at launch with Godot's built-in signature, so sign again with Apple's tool.
+    codesign --force --deep --sign - (Join-Path $Out "Artillery3D.app")
+    if ($LASTEXITCODE -ne 0) { throw "ad-hoc signing failed" }
     codesign --verify --deep --strict --verbose=2 (Join-Path $Out "Artillery3D.app")
     if ($LASTEXITCODE -ne 0) { throw "app signature is invalid" }
 } else {
