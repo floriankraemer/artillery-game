@@ -69,3 +69,5 @@ tools/                  PowerShell helpers
 Artillery3D is free software under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-or-later). You may use, modify and redistribute it under those terms.
 
 The license covers the code and assets in this project.
+
+Released builds also contain the Godot Engine and the .NET runtime; their licenses are in [`licenses/`](licenses/README.md).
