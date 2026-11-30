@@ -39,7 +39,8 @@ public static partial class MapGenerator
         for (int x = 1; x <= n; x++)
         for (int y = 1; y <= n; y++)
         {
-            double jitter = Uses(spec.Biome, MapSlider.Roughness) ? (rng.NextDouble() - 0.5) * spec.Roughness * 0.6 : 0;
+            // per-cell grain only on the jagged half of the slider: below it, integer steps read as speckle
+            double jitter = Uses(spec.Biome, MapSlider.Roughness) ? (rng.NextDouble() - 0.5) * Math.Max(0, spec.Roughness - 4) * 0.8 : 0;
             map[x, y] = Pas.Clamp(Pas.Round(h[x, y] + jitter), 0, MaxHeight);
         }
 
@@ -76,7 +77,7 @@ public static partial class MapGenerator
     private static double[,] Noise(int n, int roughness, TpRandom rng)
     {
         var sum = new double[n + 1, n + 1];
-        double persistence = 0.2 + roughness * 0.065, weight = 1, total = 0;
+        double persistence = 0.12 + roughness * 0.065, weight = 1, total = 0;
         for (int cell = 32; cell >= 2; cell /= 2, weight *= persistence)
         {
             int side = n / cell + 2;

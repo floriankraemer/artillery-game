@@ -2,10 +2,12 @@ using Godot;
 using Artillery.Core.Ai;
 using Artillery.Core.Items;
 using Artillery.Core.Match;
+using Artillery.Core.World;
 using Artillery.Game.Battle;
 using Artillery.Game.Camera;
 using Artillery.Game.Net;
 using Artillery.Game.Ui;
+using Artillery.Game.World;
 
 namespace Artillery.Game;
 
@@ -55,7 +57,9 @@ public partial class Main : Node
 			else if (a.StartsWith("--seed=")) _shotSeed = uint.Parse(a[7..]);
 			else if (a.StartsWith("--view=")) _shotView = Enum.Parse<ViewPreset>(a[7..], true);
 			else if (a == "--info") _shotInfo = true;
+			else if (a.StartsWith("--map=") && GeneratedMap.TryParse(a[6..], out var map)) _map = map;
 		}
+		TerrainView.LogRebuildTime = _autoplay || _shotPath != null;
 		if (_humantest)
 		{
 			var ht = new HumanTest { Name = "HumanTest", Screens = _layer, ProcessMode = ProcessModeEnum.Always };
@@ -95,8 +99,12 @@ public partial class Main : Node
 		catch (Exception ex) { GD.PushError($"Main flow failed: {ex}"); GetTree().Quit(1); }
 	}
 
+	/// <summary>--map=Hills,150,5,4,2,3,5 (screenshot, autoplay and online tests).</summary>
+	private GeneratedMap? _map;
+
 	private MatchSettings ShotSettings() => new()
 	{
+		Generated = _map,
 		Players = new() { new("Alpha", PlayerType.Human), new("Bravo", PlayerType.Fox), new("Charlie", PlayerType.Dolphin), new("Delta", PlayerType.Human) },
 		Rounds = 2, MaxShots = 12, StartCash = 20000, Seed = _shotSeed, Order = PlayOrder.Sequential,
 		Landscapes = new() { 14 },
@@ -265,8 +273,9 @@ public partial class Main : Node
 		finally { _net.MatchStarting -= OnStart; Clear(); }
 	}
 
-	private static MatchSettings AutoSettings() => new()
+	private MatchSettings AutoSettings() => new()
 	{
+		Generated = _map,
 		Players = Enumerable.Range(1, 4).Select(i => new PlayerSetup($"CPU {i}", i % 2 == 0 ? PlayerType.Fox : PlayerType.Dolphin)).ToList(),
 		Rounds = 2, MaxShots = 8, StartCash = 5000, Seed = 777, Order = PlayOrder.Random,
 		Landscapes = new() { 14, 3, 5 },
