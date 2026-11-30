@@ -37,7 +37,6 @@ public partial class BattleScene : Node3D
     private bool _autoplay;
     private bool _awaitingInput, _targeting, _running;
     private TaskCompletionSource<ShotInput?>? _inputTcs;
-    private ShotInput? _pendingTarget;
     private Req _req = Req.None;
     private ViewPreset _viewBeforeTarget;
     private ShotInput? _cpuChoice;
