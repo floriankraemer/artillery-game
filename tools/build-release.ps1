@@ -6,7 +6,7 @@
   Builds the solution in Release, runs the core tests, exports a self-contained
   build with Godot (bundled .NET runtime) into artifacts/ at the repo root.
   Targets Windows x64 (default), Linux x64 or macOS arm64; macOS has to be built on a Mac.
-  Needs: .NET SDK 9+, Godot 4.7 .NET editor, Godot 4.7 .NET export templates.
+  Needs: .NET SDK 9.0.200+, Godot 4.7 .NET editor, Godot 4.7 .NET export templates.
   Godot is found via -GodotPath, $env:GODOT, tools/godot.path, or the default M:\ install.
 .PARAMETER SkipTests   Skip dotnet test.
 .PARAMETER Zip         Windows only: also create Artillery3D-<commit>-win64.zip.
@@ -121,8 +121,8 @@ notarization/notarization=0
 Step "Artillery3D $Version production build ($Platform $Arch)"
 
 Step "Checking tools"
-$sdk = (& dotnet --list-sdks | Where-Object { $_ -match '^(\d+)\.' -and [int]$Matches[1] -ge 9 } | Select-Object -Last 1)
-if (-not $sdk) { throw ".NET SDK 9+ required (the solution is a .slnx)." }
+$sdk = (& dotnet --list-sdks | Where-Object { [version]($_ -split '[ -]')[0] -ge [version]"9.0.200" } | Select-Object -Last 1)
+if (-not $sdk) { throw ".NET SDK 9.0.200+ required (the solution is a .slnx)." }
 Ok ".NET SDK $sdk"
 $godot = Resolve-Godot
 Ok $godot
@@ -209,7 +209,7 @@ Step "Verifying"
 $files = Get-ChildItem $Out -Recurse -File
 Ok "$ExeName ($([math]::Round((Get-Item $ExePath).Length / 1MB, 1)) MB)"
 if ($Platform -eq "macos") {
-    codesign --verify --deep --strict (Join-Path $Out "Artillery3D.app")
+    codesign --verify --deep --strict --verbose=2 (Join-Path $Out "Artillery3D.app")
     if ($LASTEXITCODE -ne 0) { throw "app signature is invalid" }
 } else {
     if (-not (Get-ChildItem $Out -Directory -Filter "data_*")) { throw "No data_* folder: .NET runtime not bundled." }

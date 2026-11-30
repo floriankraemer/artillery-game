@@ -95,10 +95,12 @@ jobs:
           set -euo pipefail
           sums="$PWD/tools/godot-4.7.sha512"
           tpz=Godot_v4.7-stable_mono_export_templates.tpz
+          # Git Bash on Windows has no shasum on PATH, macOS may lack sha512sum.
+          if command -v sha512sum >/dev/null; then check=sha512sum; else check="shasum -a 512"; fi
           mkdir -p "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
           for file in "$EDITOR_ZIP" "$tpz"; do
             curl -fsSL --retry 3 -O "$GODOT_RELEASE/$file"
-            grep -F "  $file" "$sums" | tr -d '\r' | shasum -a 512 -c -
+            grep -F "  $file" "$sums" | tr -d '\r' | $check -c -
           done
           unzip -q "$EDITOR_ZIP"
           case "$RUNNER_OS" in
@@ -146,7 +148,12 @@ jobs:
           ditto artifacts/Artillery3D.app "$stage/Artillery3D.app"
           cp LICENSE "$stage/"
           ln -s /Applications "$stage/Applications"
-          hdiutil create -volname Artillery3D -srcfolder "$stage" -ov -format UDZO "dist/$NAME.dmg"
+          # hdiutil fails now and then with "Resource busy" on hosted runners.
+          for try in 1 2 3 4 5; do
+            hdiutil create -volname Artillery3D -srcfolder "$stage" -ov -format UDZO "dist/$NAME.dmg" && break
+            [ "$try" = 5 ] && exit 1
+            sleep $((try * 5))
+          done
 
       - uses: actions/upload-artifact@v7
         with:
@@ -157,7 +164,7 @@ jobs:
   publish:
     name: Draft release
     needs: [meta, build]
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
