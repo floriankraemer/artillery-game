@@ -202,7 +202,7 @@ public partial class Main : Node
 	/// <summary>Dev aid: renders the multiplayer screen to a PNG (--mpshot=ABS.png) and quits.</summary>
 	private async Task MpShot()
 	{
-		if (_mpScreen == "setup") { var su = Show<SetupScreen>("SetupScreen"); su.Init(SetupScreen.DefaultSettings()); su.UseForLobby(); }
+		if (_mpScreen == "setup") { var su = Show<SetupScreen>("SetupScreen"); var def = SetupScreen.DefaultSettings(); def.Generated = _map; su.Init(def); su.UseForLobby(); }
 		else if (_mpScreen == "settings") ShowNode(new SettingsScreen());
 		else ShowNode(new MultiplayerScreen().Init(_net));
 		for (int i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -228,6 +228,7 @@ public partial class Main : Node
 					{
 						Players = new() { new("a", PlayerType.Human), new("b", PlayerType.Human), new("c", PlayerType.Fox) },
 						Rounds = 2, MaxShots = 6, StartCash = 8000, Seed = 99, Order = PlayOrder.Random, AirResistance = true, Wind = true, WindChangeEvery = 2, Landscapes = new() { 14, 3 },
+						Generated = _map,
 					});
 				else if (!started && _net.StartBlocker() == null) { started = true; _net.StartMatch(); }
 			};

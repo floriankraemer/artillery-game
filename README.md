@@ -24,6 +24,7 @@ Game flags (after `--`):
 - `--autoplay`: headless-friendly CPU-only match at 8x speed, exits when done.
 - `--humantest`: scripted human path (title, setup, shop buy/sell, aim, fire, pause, end game, results, quit) driven through the real UI; logs `[HUMANTEST]` steps.
 - `--shot=ABS.png [--after=N] [--view=iso|side|plan] [--seed=N] [--info]`: save a battle screenshot and quit.
+- `--map=Biome,size,relief,roughness,water,features,vegetation` (e.g. `Hills,150,5,4,2,3,5`): use a generated map with `--shot`, `--autoplay` or `--mphost`.
 
 ## Controls (battle)
 | Key | Action |
@@ -52,6 +53,7 @@ tools/                  PowerShell helpers
 - Rendering is deliberately simple: flat-shaded banded low-poly terrain, primitive tank and effect meshes, placeholder audio.
 - Online play for 2 to 4 players works over a direct ENet connection (one host, others join by IP). It is a lockstep input relay, so every peer runs the same deterministic simulation. See `docs/MULTIPLAYER.md`.
 - Optional random wind is a new rule that the original game does not have.
+- Map generator (Game Setup, "Map generator" tab): eight biomes on 100x100 or 150x150 maps; shot range grows with the map, blast radii do not. Another addition of ours.
 - Saved settings live in the Godot user directory; no gamepad support, no localisation.
 - On exit Godot reports a couple of leaked objects after `--humantest` (cosmetic).
 

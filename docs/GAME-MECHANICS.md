@@ -279,6 +279,8 @@ computer players: cash += round      // extra AI bonus, even if negative
 
 "–" means the default: g 0.01, A 0.994. Exact generator arguments, palettes and light factors are in 03 §2.4–5.
 
+**Generated maps (our addition):** 100×100 or 150×150, eight biomes with sliders. Horizontal shot speed and wind are multiplied by N/50, so range grows with the map; everything else uses the rules here with the map's own size. Details: `docs/superpowers/specs/2026-11-30-terrain-generator-design.md`.
+
 **Tank placement:**
 - Random cells 5..44 on both axes, at least 45/40/35 apart (2/3/4 players). The distance relaxes if placement keeps failing.
 - Not in or near water (W + 5), and not high on the Volcano.
