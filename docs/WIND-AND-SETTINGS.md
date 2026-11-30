@@ -25,6 +25,11 @@ The slider is disabled while wind is off. Both options are saved with the setup'
 
 The top line of the battle HUD shows `Wind: 6 toward 135°` or `Wind: calm` (nothing when wind is off). A toast announces each change. "Toward 135°" uses the same degrees as the bearing slider, so firing at the same bearing means a tailwind.
 
+Two graphical indicators, both hidden when wind is off:
+
+- **Ring arrow** (`TankView.SetWind`): a yellow arrow outside the active tank's ring, pointing where the wind blows. It gets longer with strength and disappears when calm.
+- **Wind rose** (`game/scripts/Battle/WindRose.cs`, bottom right): a 3D compass dial whose camera copies the battle camera's orientation, so its arrow stays parallel to the wind on the terrain. N is bearing 0, E is bearing 90. Calm shows the dial without an arrow.
+
 ### Tuning
 
 Constants in `src/Artillery.Core/Balance.cs`:

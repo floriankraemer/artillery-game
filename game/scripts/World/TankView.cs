@@ -1,4 +1,5 @@
 using Godot;
+using Artillery.Core;
 using Artillery.Core.Match;
 
 namespace Artillery.Game.World;
@@ -17,7 +18,9 @@ public partial class TankView : Node3D
     private Node3D _turret = null!, _barrel = null!;
     private MeshInstance3D _body = null!, _shield = null!, _ring = null!;
     private StandardMaterial3D _bodyMat = null!, _shieldMat = null!, _ringMat = null!;
+    private MeshInstance3D _windArrow = null!;
     private bool _current;
+    private int _windStrength = -1;
     private double _t;
     private bool _built;
 
@@ -66,6 +69,12 @@ public partial class TankView : Node3D
         _ringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.9f, 0.2f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
         _ring = new MeshInstance3D { Name = "CurrentRing", Mesh = new TorusMesh { InnerRadius = 1.15f, OuterRadius = 1.3f, Rings = 24, RingSegments = 4 }, MaterialOverride = _ringMat, Position = new Vector3(0, 0.05f, 0), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_ring);
+
+        // drawn over the terrain so a slope cannot hide it
+        var windMat = WorldMath.VertexColorMaterial(unshaded: true);
+        windMat.NoDepthTest = true;
+        _windArrow = new MeshInstance3D { Name = "WindArrow", MaterialOverride = windMat, Position = new Vector3(0, 0.05f, 0), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        AddChild(_windArrow);
         return this;
     }
 
@@ -84,7 +93,22 @@ public partial class TankView : Node3D
     }
 
     /// <summary>Shows the pulsing ring that marks the active player.</summary>
-    public void SetCurrent(bool current) { _current = current; _ring.Visible = current; }
+    public void SetCurrent(bool current) { _current = current; _ring.Visible = current; _windArrow.Visible = current && _windStrength > 0; }
+
+    /// <summary>Arrow outside the ring pointing where the wind blows; longer when stronger, none when 0.</summary>
+    public void SetWind(int strength, int bearing)
+    {
+        _windArrow.Rotation = new Vector3(0, WorldMath.BearingToYaw(bearing), 0);
+        if (strength != _windStrength && strength > 0)
+        {
+            var mb = new MeshBuilder();
+            float tip = 2.0f + 1.4f * Mathf.Min(strength / (float)Balance.MaxWind, 1f);
+            mb.Arrow(1.4f, tip, 0.26f, 0.75f, 0.55f, 0.05f, new Color(1f, 0.9f, 0.2f));
+            _windArrow.Mesh = mb.ToMesh();
+        }
+        _windStrength = strength;
+        _windArrow.Visible = _current && strength > 0;
+    }
 
     /// <summary>Moves to the tank position and copies aim, shield and alive state.</summary>
     public void SyncFrom(Tank t)

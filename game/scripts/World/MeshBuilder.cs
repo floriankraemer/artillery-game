@@ -54,6 +54,29 @@ public sealed class MeshBuilder
         }
     }
 
+    /// <summary>
+    /// Thick flat arrow in the XZ plane pointing toward -Z, from <paramref name="tail"/> to <paramref name="tip"/>
+    /// (distances along -Z from the origin). Sides are darker than the top so it reads as 3D without lighting.
+    /// </summary>
+    public void Arrow(float tail, float tip, float shaftWidth, float headWidth, float headLength, float height, Color col)
+    {
+        float neck = tip - headLength, s = shaftWidth / 2f, h = headWidth / 2f;
+        Vector2[] outline = { new(-s, -tail), new(-s, -neck), new(-h, -neck), new(0, -tip), new(h, -neck), new(s, -neck), new(s, -tail) };
+        var side = col.Darkened(0.4f);
+        var up = Vector3.Up * height;
+        Vector3 P(int i) => new(outline[i].X, 0, outline[i].Y);
+        foreach (var (a, b, c) in new[] { (0, 1, 5), (0, 5, 6), (2, 3, 4) })
+            Tri(P(a) + up, P(b) + up, P(c) + up, col, Vector3.Up);
+        for (int i = 0; i < outline.Length; i++)
+        {
+            int j = (i + 1) % outline.Length;
+            var d = P(j) - P(i);
+            var outward = new Vector3(-d.Z, 0, d.X);
+            Tri(P(i), P(j), P(j) + up, side, outward);
+            Tri(P(i), P(j) + up, P(i) + up, side, outward);
+        }
+    }
+
     public ArrayMesh ToMesh()
     {
         var m = new ArrayMesh();

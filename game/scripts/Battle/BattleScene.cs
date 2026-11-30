@@ -386,6 +386,7 @@ public partial class BattleScene : Node3D
 
     public override void _Process(double delta)
     {
+        _hud.SetViewOrientation(_rig.Basis);
         if (_awaitingInput && _aimDirty && !_targeting) { _aimDirty = false; UpdateAimLine(); }
         if (_targeting)
         {
@@ -438,7 +439,14 @@ public partial class BattleScene : Node3D
         SnapshotDisplay();
     }
 
-    private void SetCurrentRing(int idx) { foreach (var v in _views) v.SetCurrent(v.PlayerIndex == idx); }
+    /// <summary>Marks the active tank and refreshes the wind indicators (ring arrow and wind rose).</summary>
+    private void SetCurrentRing(int idx)
+    {
+        var s = _engine.State;
+        int wind = s.Settings.Wind ? s.WindStrength : 0;
+        foreach (var v in _views) { v.SetWind(wind, s.WindBearing); v.SetCurrent(v.PlayerIndex == idx); }
+        _hud.SetWind(s);
+    }
 
     private Vector3 TankPos(Core.Util.Vec3d p) => WorldMath.ToGodot(p.X + 0.5, p.Y + 0.5, p.Z - 0.5);
 

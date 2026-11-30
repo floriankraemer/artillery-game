@@ -29,7 +29,8 @@ public partial class BattleHud : CanvasLayer
     private Button _fire = null!, _replay = null!;
     private PanelContainer _info = null!;
     private GridContainer _infoGrid = null!;
-    private Control _left = null!, _aim = null!, _right = null!;
+    private Control _left = null!, _aim = null!, _right = null!, _rosePanel = null!;
+    private WindRose _rose = null!;
     private readonly List<Button> _buttons = new();
     private bool _updating;
     private int _minElev = 0, _maxElev = 80;
@@ -101,7 +102,14 @@ public partial class BattleHud : CanvasLayer
         _info.GrowHorizontal = Control.GrowDirection.Begin; _info.OffsetTop = 190; _info.OffsetRight = -10;
         _infoGrid = new GridContainer { Columns = 5 }; _infoGrid.AddThemeConstantOverride("h_separation", 12); _info.GetChild<MarginContainer>(0).AddChild(_infoGrid);
 
-        _toast = Lbl("", 26); _toast.HorizontalAlignment = HorizontalAlignment.Center; _toast.Modulate = new Color(1, 1, 1, 0);
+        // wind rose (bottom right)
+        _rosePanel = Panel(); root.AddChild(_rosePanel); _rosePanel.Visible = false;
+        _rosePanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight);
+        _rosePanel.GrowHorizontal = Control.GrowDirection.Begin; _rosePanel.GrowVertical = Control.GrowDirection.Begin;
+        _rosePanel.OffsetRight = -10; _rosePanel.OffsetBottom = -10;
+        _rose = new WindRose { Name = "WindRose" }; _rosePanel.GetChild<MarginContainer>(0).AddChild(_rose);
+
+        _toast = Lbl("", 26);_toast.HorizontalAlignment = HorizontalAlignment.Center; _toast.Modulate = new Color(1, 1, 1, 0);
         _toast.AddThemeColorOverride("font_outline_color", Colors.Black); _toast.AddThemeConstantOverride("outline_size", 6);
         _toast.MouseFilter = Control.MouseFilterEnum.Ignore;
         root.AddChild(_toast);
@@ -244,6 +252,16 @@ public partial class BattleHud : CanvasLayer
     private static string WindText(MatchState s) =>
         !s.Settings.Wind ? "" : s.WindStrength <= 0 ? "     Wind: calm" : $"     Wind: {s.WindStrength} toward {s.WindBearing}°";
 
+    /// <summary>Updates the wind rose; hidden when the match has no wind.</summary>
+    public void SetWind(MatchState s)
+    {
+        _rosePanel.Visible = s.Settings.Wind;
+        _rose.SetWind(s.WindStrength, s.WindBearing);
+    }
+
+    /// <summary>Turns the wind rose with the battle camera.</summary>
+    public void SetViewOrientation(Basis orientation) => _rose.SetView(orientation);
+
     public void SetBars(Tank t, int hull, int shield)
     {
         _hull.MaxValue = Math.Max(1, t.MaxHull); _hull.Value = Math.Max(0, hull); _hullLbl.Text = $"{Math.Max(0, hull)} / {t.MaxHull}";
@@ -287,7 +305,7 @@ public partial class BattleHud : CanvasLayer
     /// <summary>True when the mouse is over a HUD panel (so world clicks are ignored).</summary>
     public bool OverPanel(Vector2 p)
     {
-        foreach (var c in new[] { _left, _aim, _right, _info }) if (c.Visible && c.GetGlobalRect().HasPoint(p)) return true;
+        foreach (var c in new[] { _left, _aim, _right, _info, _rosePanel }) if (c.Visible && c.GetGlobalRect().HasPoint(p)) return true;
         return false;
     }
 }
