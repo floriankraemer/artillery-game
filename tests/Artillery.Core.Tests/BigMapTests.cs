@@ -76,6 +76,46 @@ public class BigMapTests
         Assert.True(r.Impact.X > 70);
     }
 
+    private static (double range, double drift) Fired(int n, bool air, bool wind)
+    {
+        var s = Flat(n, (5, 5), (5, 40));
+        s.Settings.AirResistance = air;
+        if (wind) { s.Settings.Wind = true; s.WindStrength = 10; s.WindBearing = 90; }
+        var r = Ballistics.Fly(s, 1, WeaponId.BasicShell, CasingId.Impact, new Vec3d(5, 40, 11), Ballistics.LaunchVelocity(s[1], 45, 0, 45), false);
+        return (r.Impact.X - 5, r.Impact.Y - 40);
+    }
+
+    [Theory]
+    [InlineData(100, 2.0, false), InlineData(150, 3.0, false), InlineData(100, 2.0, true), InlineData(150, 3.0, true)]
+    public void RangeScalesWithMap(int n, double k, bool air)
+        => Assert.InRange(Fired(n, air, false).range / Fired(50, air, false).range, k * 0.97, k * 1.03);
+
+    [Fact]
+    public void WindDriftScalesWithMap()
+        => Assert.InRange(Math.Abs(Fired(150, false, true).drift) / Math.Abs(Fired(50, false, true).drift), 2.85, 3.15);
+
+    [Fact]
+    public void FastShellDoesNotSkipRidge()
+    {
+        for (int step = 0; step <= 14; step++)
+        {
+            var s = Flat(150, (5, 5), (100, 100));
+            for (int y = -5; y <= 155; y++) s.World.Height[40, y] = 15;
+            var r = Ballistics.Fly(s, 1, WeaponId.BasicShell, CasingId.Impact, new Vec3d(10 + step * 0.1, 25, 11),
+                Ballistics.LaunchVelocity(s[1], 100, 0, 5), false);
+            Assert.True(r.Impact.X < 41.5, $"offset {step * 0.1}: flew to {r.Impact.X}");
+        }
+    }
+
+    [Fact]
+    public void SmartCruiseReachesDistantTank()
+    {
+        var s = Flat(150, (10, 10), (130, 130));
+        var r = Ballistics.Fly(s, 1, WeaponId.BasicShell, CasingId.SmartCruise, Ballistics.LaunchPoint(s, s[1]),
+            Ballistics.LaunchVelocity(s[1], 50, 315, 0), false);
+        Assert.True(Math.Abs(r.Impact.X - 130) <= 3 && Math.Abs(r.Impact.Y - 130) <= 3, $"hit {r.Impact.X},{r.Impact.Y}");
+    }
+
     [Fact]
     public void ClassicEdgeStillOffMap() => Assert.True(Shot(Flat(50, (30, 30), (10, 10)), 45, 25, 40).OffMap);
 
