@@ -23,6 +23,8 @@ game/                        Godot project (presentation only)
 - **Semantic Versioning** (semver.org). Releases are git tags `vMAJOR.MINOR.PATCH[-pre]`; pushing one runs `.github/workflows/release.yml`. A breaking change bumps MAJOR. Online play needs identical versions, so any rules change needs a new release.
 - **Conventional Commits** (conventionalcommits.org): `type(scope): subject`, with `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`. Breaking changes get `!` or a `BREAKING CHANGE:` footer. `feat` bumps MINOR, `fix` bumps PATCH.
 
+- Builds ship third-party license texts from `licenses/`; update them when the Godot or .NET version changes.
+
 ## Rules
 1. Core never references Godot. All randomness through `MatchState.Rng` / a passed `TpRandom` — never `System.Random`, never time.
 2. Port formulas exactly from the specs (constants, step order, Pascal `Round` = `Pas.Round`, `Trunc` = `Pas.Trunc`, `Random(n)` = `rng.Next(n)`). Apply the bug fixes from GODOT-PLAN §5 instead of reproducing bugs.

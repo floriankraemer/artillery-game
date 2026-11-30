@@ -135,7 +135,7 @@ jobs:
         run: |
           set -eux
           mkdir -p "$NAME" dist
-          cp -R artifacts/. LICENSE "$NAME/"
+          cp -R artifacts/. "$NAME/"
           7z a "dist/$NAME.zip" "$NAME"
 
       - name: Package tarball
@@ -143,7 +143,7 @@ jobs:
         run: |
           set -eux
           mkdir -p "$NAME" dist
-          cp -R artifacts/. LICENSE "$NAME/"
+          cp -R artifacts/. "$NAME/"
           tar czf "dist/$NAME.tar.gz" "$NAME"
 
       - name: Package dmg
@@ -153,7 +153,7 @@ jobs:
           stage="$(mktemp -d)"
           mkdir -p dist
           ditto artifacts/Artillery3D.app "$stage/Artillery3D.app"
-          cp LICENSE "$stage/"
+          cp -R LICENSE licenses "$stage/"
           ln -s /Applications "$stage/Applications"
           # hdiutil fails now and then with "Resource busy" on hosted runners.
           for try in 1 2 3 4 5; do

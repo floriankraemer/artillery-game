@@ -227,6 +227,12 @@ if ($Platform -eq "macos") {
 }
 if (-not (Test-Path $ExePath)) { throw "Export did not produce $ExePath" }
 
+# The GPL and the licenses of the bundled engine and runtime travel with every build. On macOS they go
+# inside the app, because that is all a user copies, and before signing, because signing seals the contents.
+$licenseDir = if ($Platform -eq "macos") { Join-Path $Out "Artillery3D.app/Contents/Resources" } else { $Out }
+Copy-Item (Join-Path $Root "LICENSE") $licenseDir
+Copy-Item (Join-Path $Root "licenses") $licenseDir -Recurse
+
 Step "Verifying"
 $files = Get-ChildItem $Out -Recurse -File
 Ok "$ExeName ($([math]::Round((Get-Item $ExePath).Length / 1MB, 1)) MB)"
