@@ -116,6 +116,73 @@ public class BigMapTests
         Assert.True(Math.Abs(r.Impact.X - 130) <= 3 && Math.Abs(r.Impact.Y - 130) <= 3, $"hit {r.Impact.X},{r.Impact.Y}");
     }
 
+    private static MatchEngine Generated(GeneratedMap map, uint seed, int players = 4)
+    {
+        var settings = new MatchSettings
+        {
+            Seed = seed, Generated = map,
+            Players = Enumerable.Range(1, players).Select(i => new PlayerSetup("P" + i, PlayerType.Human)).ToList(),
+        };
+        var e = new MatchEngine(settings);
+        e.StartMatch();
+        return e;
+    }
+
+    [Fact]
+    public void GeneratedMatchUsesGenerator()
+    {
+        var e = Generated(GeneratedMap.Default(Biome.Hills, 150), 5);
+        var w = e.State.World;
+        Assert.Equal(150, w.Play);
+        Assert.True(w.Landscape.Generated);
+        Assert.All(e.State.LandscapeUsage, u => Assert.Equal(0, u));
+        var first = w.Height.Clone();
+        e.BeginRoundSetup();
+        Assert.Contains(Enumerable.Range(2, 148), x => first[x, x] != e.State.World.Height[x, x]);
+    }
+
+    private static void AssertSpawn(MatchState s)
+    {
+        var w = s.World;
+        foreach (var t in s.AllTanks)
+        {
+            int x = (int)t.X, y = (int)t.Y;
+            Assert.InRange(x, 5, w.Play - 5); Assert.InRange(y, 5, w.Play - 5);
+            if (w.HasWater) Assert.True(w.Height[x, y] >= w.WaterLevel + 5, $"tank {t.Index} wet at {x},{y}");
+            Assert.Equal(0, w.Effects[x, y]);
+        }
+    }
+
+    [Fact]
+    public void TanksSpawnDryAndApart()
+    {
+        foreach (var biome in Enum.GetValues<Biome>())
+        foreach (int size in new[] { 100, 150 })
+        for (uint seed = 1; seed <= 10; seed++)
+        {
+            var e = Generated(GeneratedMap.Default(biome, size) with { Water = 10 }, seed);
+            e.StartRound();
+            var s = e.State;
+            AssertSpawn(s);
+            foreach (var a in s.AllTanks)
+            foreach (var b in s.AllTanks)
+                if (a.Index < b.Index)
+                    Assert.True(Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2)) >= 15, $"{biome} {size} seed {seed}: tanks too close");
+        }
+    }
+
+    [Fact]
+    public void PlacementFallbackFindsDryCell()
+    {
+        var s = Flat(100, (0, 0), (0, 0));
+        s.World.Landscape = new LandscapeDef { Id = 0, Name = "T", Mode = GenMode.Plain, Generated = true, HasWater = true, WaterLevel = 20 };
+        for (int x = 80; x < 90; x++)
+        for (int y = 80; y < 90; y++) s.World.Height[x, y] = 40;
+        TankPlacement.Place(s);
+        AssertSpawn(s);
+        Assert.All(s.AllTanks, t => Assert.True(t.X is >= 80 and < 90 && t.Y is >= 80 and < 90, $"{t.X},{t.Y}"));
+    }
+
     [Fact]
     public void ClassicEdgeStillOffMap() => Assert.True(Shot(Flat(50, (30, 30), (10, 10)), 45, 25, 40).OffMap);
 

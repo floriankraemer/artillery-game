@@ -1,3 +1,5 @@
+using Artillery.Core.World;
+
 namespace Artillery.Core.Match;
 
 public enum PlayOrder { Sequential = 0, Random = 1 }
@@ -23,4 +25,6 @@ public sealed class MatchSettings
     /// <summary>Enabled landscape ids (1..27). At least one.</summary>
     public HashSet<int> Landscapes { get; set; } = new() { 13 };
     public uint Seed { get; set; } = 12345;
+    /// <summary>Generated map for every round; null = classic <see cref="Landscapes"/> (terrain generator design).</summary>
+    public GeneratedMap? Generated { get; set; }
 }

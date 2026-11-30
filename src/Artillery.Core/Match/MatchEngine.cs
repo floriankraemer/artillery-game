@@ -56,12 +56,16 @@ public sealed class MatchEngine
         _shopped.Clear();
         _turnBegun = false;
 
-        var enabled = Settings.Landscapes.Where(id => id >= 1 && id <= LandscapeCatalog.All.Count).ToList();
-        if (enabled.Count == 0) enabled.Add(13);
-        int min = enabled.Min(id => s.LandscapeUsage[id]);
-        int pick = enabled.Where(id => s.LandscapeUsage[id] == min).Max();
-        s.LandscapeUsage[pick]++;
-        TerrainGenerator.Generate(s.World, LandscapeCatalog.Get(pick), s.Rng);
+        if (Settings.Generated is { } map) MapGenerator.Generate(s.World, map, s.Rng);
+        else
+        {
+            var enabled = Settings.Landscapes.Where(id => id >= 1 && id <= LandscapeCatalog.All.Count).ToList();
+            if (enabled.Count == 0) enabled.Add(13);
+            int min = enabled.Min(id => s.LandscapeUsage[id]);
+            int pick = enabled.Where(id => s.LandscapeUsage[id] == min).Max();
+            s.LandscapeUsage[pick]++;
+            TerrainGenerator.Generate(s.World, LandscapeCatalog.Get(pick), s.Rng);
+        }
 
         int n = s.PlayerCount;
         s.Order.Clear();

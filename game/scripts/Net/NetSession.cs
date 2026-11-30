@@ -2,6 +2,7 @@ using System.Globalization;
 using Godot;
 using Artillery.Core.Items;
 using Artillery.Core.Match;
+using Artillery.Core.World;
 
 namespace Artillery.Game.Net;
 
@@ -391,7 +392,7 @@ public partial class NetSession : Node
         string.Join("|", s.Rounds, s.MaxShots, s.StartCash, (int)s.Order, s.AirResistance ? 1 : 0, s.Seed,
             string.Join(",", s.Landscapes.OrderBy(x => x)),
             string.Join(";", s.Players.Select(p => $"{Uri.EscapeDataString(p.Name)},{(int)p.Type}")),
-            s.Wind ? 1 : 0, s.WindChangeEvery);
+            s.Wind ? 1 : 0, s.WindChangeEvery, s.Generated?.Encode() ?? "");
 
     public static MatchSettings? Decode(string text)
     {
@@ -411,6 +412,11 @@ public partial class NetSession : Node
                 s.Players.Add(new PlayerSetup(Uri.UnescapeDataString(q[0]), (PlayerType)int.Parse(q[1])));
             }
             if (f.Length >= 10) { s.Wind = f[8] == "1"; s.WindChangeEvery = Math.Clamp(int.Parse(f[9]), 1, 10); }
+            if (f.Length >= 11 && f[10].Length > 0)
+            {
+                if (!GeneratedMap.TryParse(f[10], out var map)) return null;   // silently playing a classic map would desync
+                s.Generated = map;
+            }
             return s.Players.Count is >= 2 and <= 4 && s.Landscapes.Count > 0 ? s : null;
         }
         catch (Exception) { return null; }
